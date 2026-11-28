@@ -32,9 +32,16 @@ si guida.
   stata scelta una viene rilevata automaticamente; la scelta resta memorizzata.
 - **App in evidenza** — fino a 6 scorciatoie scelte da te. Tieni premuta una scorciatoia
   per sostituirla o rimuoverla.
-- **Volume** — sotto le app in evidenza c'è il cursore del volume multimediale: si regola
-  direttamente dalla schermata principale, con la percentuale accanto. Il cursore legge il
-  livello reale dell'autoradio all'apertura e resta allineato al volume di sistema.
+- **Volume** — sotto le app in evidenza c'è il cursore del volume multimediale. Accanto mostra
+  **lo stesso numero del sistema** (per esempio `10`, non una percentuale), così quello che leggi
+  sul launcher è quello che mostra l'autoradio; a volume zero compare `MUTO`. Il cursore segue
+  **in tempo reale la manopola**: ascolta il cambio del volume di sistema e lo ricontrolla ogni
+  frazione di secondo, quindi si muove anche se giri la ghiera o usi i tasti al volante.
+- **Tasti rapidi** — alla destra del cursore volume ci sono tre tasti quadrati: **spegnimento
+  schermo** (usa il permesso di amministratore del dispositivo, richiesto la prima volta),
+  **spegnimento autoradio** (con conferma: prova il comando di spegnimento del firmware o
+  `reboot -p` se l'autoradio è rootata, e avvisa se il firmware non lo permette) e **muto**
+  (spegne e riaccende l'audio multimediale senza perdere il livello impostato).
 - **Orologio e data** — ora bianca molto grande con accanto la data per esteso, per
   esempio `domenica 22 novembre`, e subito dopo le barre dell'equalizzatore, che si muovono
   **solo mentre qualcosa sta suonando** e restano ferme a volume spento.
@@ -68,7 +75,7 @@ senza passare dal pannello delle impostazioni.
 
 ## Installazione
 
-1. Scarica `CarLauncherCP-1.8.0.apk` dalla sezione **Releases**.
+1. Scarica `CarLauncherCP-1.9.0.apk` dalla sezione **Releases**.
 2. Copiala sul dispositivo (chiavetta USB, ADB, ecc.) e installala, abilitando
    l'installazione da origini sconosciute se richiesto.
 3. Al primo avvio concede il permesso **Posizione** (serve solo per la velocità GPS).
@@ -117,6 +124,7 @@ app/src/main/java/com/carlaunchercp/
   EqualizerBarsView.java barre animate accanto a orologio e data
   SmokeView.java         linee sottili animate dietro l'orologio e in basso
   MediaKeys.java         pausa e cambio traccia per l'app che sta suonando
+  ScreenOffAdminReceiver.java amministratore usato solo per spegnere lo schermo
   ThemePanel.java        pannello tema, lingua e app collegate
   AppPickerDialog.java   elenco app con ricerca (scelta app dei tasti)
   AllAppsDialog.java     griglia "Tutte le app" a due colonne a tutto schermo

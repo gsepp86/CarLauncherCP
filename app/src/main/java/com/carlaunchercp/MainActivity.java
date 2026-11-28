@@ -2,16 +2,21 @@ package com.carlaunchercp;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.admin.DevicePolicyManager;
 import android.app.AlertDialog;
+import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.Context;
+import android.content.IntentFilter;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
+import android.database.ContentObserver;
 import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
@@ -65,6 +70,19 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
     private AudioManager audioManager;
     private SeekBar volumeBar;
     private TextView volumeValue;
+    private ImageView volumeIcon;
+    private ImageView muteIcon;
+    private View muteKey;
+    private boolean volumeTracking;
+    private boolean volumeMuted;
+    private ContentObserver volumeObserver;
+    private BroadcastReceiver volumeReceiver;
+
+    /** Settings.System key of the media stream, watched so the knob keeps the slider in sync. */
+    private static final String VOLUME_MUSIC_SETTING = "volume_music";
+    /** Hidden framework constants, spelled out because the SDK stubs do not expose them. */
+    private static final String VOLUME_CHANGED_ACTION = "android.media.VOLUME_CHANGED_ACTION";
+    private static final String EXTRA_VOLUME_STREAM_TYPE = "android.media.EXTRA_VOLUME_STREAM_TYPE";
     private LinearLayout canRow;
     private CanBusReader canBus;
 
@@ -78,6 +96,15 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         public void run() {
             updateClock();
             clockHandler.postDelayed(this, 10_000L);
+        }
+    };
+
+    /** Safety net for units that neither broadcast nor expose the volume setting. */
+    private final Runnable volumeTick = new Runnable() {
+        @Override
+        public void run() {
+            refreshVolume();
+            clockHandler.postDelayed(this, 800L);
         }
     };
 
@@ -117,7 +144,9 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         clockTick.run();
         audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
         audioTick.run();
+        registerVolumeObserver();
         refreshVolume();
+        volumeTick.run();
         canBus.start();
         applyImmersive();
     }
@@ -128,7 +157,9 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         speedometer.stop();
         clockHandler.removeCallbacks(clockTick);
         clockHandler.removeCallbacks(audioTick);
+        clockHandler.removeCallbacks(volumeTick);
         if (clockBars != null) clockBars.setRunning(false);
+        unregisterVolumeObserver();
         canBus.stop();
     }
 
@@ -625,18 +656,19 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         volumeLp.topMargin = Ui.dp(this, 4);
         card.addView(buildVolumeRow(), volumeLp);
+
         return card;
     }
 
-    /** Speaker glyph, slider and percentage for the media stream. */
+    /** Speaker glyph, slider and the level number the system itself uses, plus the power keys. */
     private View buildVolumeRow() {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(0, Ui.dp(this, 2), 0, 0);
 
-        row.addView(Ui.icon(this, R.drawable.ic_volume, 22f, theme.withAlpha(0xC7)),
-                new LinearLayout.LayoutParams(Ui.dp(this, 22), Ui.dp(this, 22)));
+        volumeIcon = Ui.icon(this, R.drawable.ic_volume, 22f, theme.withAlpha(0xC7));
+        row.addView(volumeIcon, new LinearLayout.LayoutParams(Ui.dp(this, 22), Ui.dp(this, 22)));
 
         volumeBar = new SeekBar(this);
         volumeBar.setMax(1);
@@ -652,43 +684,243 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
 
         volumeValue = Ui.text(this, "--", 17f, 0xFFDCE3EE, Ui.displayBold(this));
         volumeValue.setGravity(Gravity.END);
-        volumeValue.setMinWidth(Ui.dp(this, 46));
+        volumeValue.setMinWidth(Ui.dp(this, 34));
         row.addView(volumeValue);
 
         volumeBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
             public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
                 if (fromUser) applyVolume(progress);
-                volumeValue.setText(getString(R.string.volume_percent,
-                        Math.round(progress * 100f / Math.max(1, seekBar.getMax()))));
+                showVolumeLevel(progress, seekBar.getMax(), fromUser);
             }
 
             @Override
             public void onStartTrackingTouch(SeekBar seekBar) {
+                volumeTracking = true;
             }
 
             @Override
             public void onStopTrackingTouch(SeekBar seekBar) {
+                volumeTracking = false;
+                refreshVolume();
             }
         });
+
+        row.addView(powerKey(R.drawable.ic_mute, R.string.mute, 0, v -> toggleMute()));
+        row.addView(powerKey(R.drawable.ic_screen, R.string.screen_off, 8, v -> turnScreenOff()));
+        row.addView(powerKey(R.drawable.ic_power, R.string.radio_off, 8, v -> turnRadioOff()));
         return row;
+    }
+
+    /** Small square key next to the volume slider. */
+    private View powerKey(int iconRes, int descriptionRes, int leftMarginDp, View.OnClickListener listener) {
+        FrameLayout box = new FrameLayout(this);
+        box.setBackground(Ui.card(this, 0x1AFFFFFF, 0x0EFFFFFF, 14f, 0x26FFFFFF, 1.5f,
+                theme.withAlpha(0x40)));
+        ImageView icon = Ui.icon(this, iconRes, 22f, 0xFFE8EDF6);
+        box.addView(icon, new FrameLayout.LayoutParams(Ui.dp(this, 22), Ui.dp(this, 22), Gravity.CENTER));
+        box.setContentDescription(getString(descriptionRes));
+        box.setClickable(true);
+        box.setFocusable(true);
+        box.setOnClickListener(listener);
+        Ui.pressScale(box);
+
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(this, 42), Ui.dp(this, 42));
+        lp.leftMargin = Ui.dp(this, leftMarginDp);
+        box.setLayoutParams(lp);
+        if (iconRes == R.drawable.ic_mute) {
+            muteIcon = icon;
+            muteKey = box;
+        }
+        return box;
+    }
+
+    /** Shows the step number exactly as the system numbers it (e.g. 10 of 30). */
+    private void showVolumeLevel(int level, int max, boolean fromUser) {
+        if (volumeValue == null) return;
+        boolean muted = fromUser && level == 0;
+        volumeValue.setText(muted ? getString(R.string.mute_short) : String.valueOf(level));
+        volumeValue.setTextColor(level == 0 ? 0xFF8A93A2 : 0xFFDCE3EE);
+        if (volumeIcon != null) {
+            volumeIcon.setImageTintList(ColorStateList.valueOf(
+                    level == 0 ? 0xFF9AA4B4 : theme.withAlpha(0xC7)));
+        }
     }
 
     /** Reads the current media level into the slider, without pushing it back to the system. */
     private void refreshVolume() {
-        if (volumeBar == null) return;
+        if (volumeBar == null || volumeTracking) return;
         AudioManager manager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
         if (manager == null) return;
         int max = Math.max(1, manager.getStreamMaxVolume(AudioManager.STREAM_MUSIC));
         int level = Math.max(0, Math.min(max, manager.getStreamVolume(AudioManager.STREAM_MUSIC)));
-        volumeBar.setMax(max);
-        volumeBar.setProgress(level);
+        if (volumeBar.getMax() != max) volumeBar.setMax(max);
+        if (volumeBar.getProgress() != level) volumeBar.setProgress(level);
+        boolean muted = manager.isStreamMute(AudioManager.STREAM_MUSIC);
+        showVolumeLevel(level, max, false);
+        if (muteIcon != null) {
+            muteIcon.setImageTintList(ColorStateList.valueOf(muted ? theme.accent : 0xFFE8EDF6));
+        }
+        if (muteKey != null) volumeMuted = muted;
     }
 
     private void applyVolume(int level) {
         AudioManager manager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
         if (manager == null) return;
+        // A slider move always means "I want to hear this level", so drop a previous mute.
+        if (manager.isStreamMute(AudioManager.STREAM_MUSIC)) {
+            manager.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, 0);
+        }
         manager.setStreamVolume(AudioManager.STREAM_MUSIC, level, 0);
+        refreshVolume();
+    }
+
+    /**
+     * The knob on the car unit changes the level behind our back: watch the system volume
+     * setting and the volume broadcast so the slider follows in real time.
+     */
+    private void registerVolumeObserver() {
+        if (volumeObserver == null) {
+            volumeObserver = new ContentObserver(new Handler(Looper.getMainLooper())) {
+                @Override
+                public void onChange(boolean selfChange) {
+                    refreshVolume();
+                }
+            };
+        }
+        try {
+            getContentResolver().registerContentObserver(
+                    android.provider.Settings.System.getUriFor(VOLUME_MUSIC_SETTING),
+                    false, volumeObserver);
+        } catch (Exception ignored) {
+            // Some units do not expose the setting: the broadcast below still covers the knob.
+        }
+
+        if (volumeReceiver == null) {
+            volumeReceiver = new BroadcastReceiver() {
+                @Override
+                public void onReceive(Context context, Intent intent) {
+                    if (intent == null) return;
+                    if (VOLUME_CHANGED_ACTION.equals(intent.getAction())) {
+                        int stream = intent.getIntExtra(EXTRA_VOLUME_STREAM_TYPE, -1);
+                        if (stream == AudioManager.STREAM_MUSIC) refreshVolume();
+                    } else if (AudioManager.RINGER_MODE_CHANGED_ACTION.equals(intent.getAction())) {
+                        refreshVolume();
+                    }
+                }
+            };
+        }
+        IntentFilter filter = new IntentFilter();
+        filter.addAction(VOLUME_CHANGED_ACTION);
+        filter.addAction(AudioManager.RINGER_MODE_CHANGED_ACTION);
+        try {
+            registerReceiver(volumeReceiver, filter);
+        } catch (Exception ignored) {
+            // Receiver already registered or blocked by the unit.
+        }
+    }
+
+    private void unregisterVolumeObserver() {
+        if (volumeObserver != null) {
+            try {
+                getContentResolver().unregisterContentObserver(volumeObserver);
+            } catch (Exception ignored) {
+            }
+        }
+        if (volumeReceiver != null) {
+            try {
+                unregisterReceiver(volumeReceiver);
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ power
+
+    private void toggleMute() {
+        AudioManager manager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        if (manager == null) return;
+        boolean muted = manager.isStreamMute(AudioManager.STREAM_MUSIC);
+        manager.adjustStreamVolume(AudioManager.STREAM_MUSIC,
+                muted ? AudioManager.ADJUST_UNMUTE : AudioManager.ADJUST_MUTE, 0);
+        refreshVolume();
+    }
+
+    /** Turns the screen off through the device admin, asking for the permission the first time. */
+    private void turnScreenOff() {
+        DevicePolicyManager policy = (DevicePolicyManager) getSystemService(Context.DEVICE_POLICY_SERVICE);
+        ComponentName admin = new ComponentName(this, ScreenOffAdminReceiver.class);
+        if (policy != null && policy.isAdminActive(admin)) {
+            try {
+                policy.lockNow();
+                return;
+            } catch (Exception ignored) {
+                // Fall through to the permission request.
+            }
+        }
+        if (policy == null) return;
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.screen_off)
+                .setMessage(R.string.device_admin_explain)
+                .setPositiveButton(android.R.string.ok, (dialog, which) -> {
+                    try {
+                        startActivity(new Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
+                                .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, admin)
+                                .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION,
+                                        getString(R.string.device_admin_explain))
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                    } catch (Exception ignored) {
+                    }
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    /**
+     * Asks the head unit to power off. Android gives no public API for this, so the usual
+     * routes of the aftermarket units are tried in turn: the system shutdown broadcast (works
+     * on rooted units) and then {@code reboot -p} through su. When the firmware allows
+     * neither, the dialog says so instead of failing silently.
+     */
+    private void turnRadioOff() {
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.radio_off)
+                .setMessage(R.string.radio_off_confirm)
+                .setPositiveButton(android.R.string.ok, (dialog, which) -> requestShutdown())
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void requestShutdown() {
+        // Rooted units: the firmware's own power-off. Chinese head units usually ship su.
+        if (suBinary() != null) {
+            try {
+                Runtime.getRuntime().exec(new String[]{suBinary(), "-c", "reboot -p"});
+                return;
+            } catch (Exception ignored) {
+                // Denied or blocked: fall through to the shutdown broadcast.
+            }
+        }
+        try {
+            sendBroadcast(new Intent("android.intent.action.ACTION_REQUEST_SHUTDOWN")
+                    .putExtra("android.intent.extra.KEY_CONFIRM", false)
+                    .addFlags(Intent.FLAG_RECEIVER_FOREGROUND));
+        } catch (Exception ignored) {
+        }
+        // Nothing else can be done without platform permissions; say so if the unit stays on.
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.radio_off)
+                .setMessage(R.string.radio_off_unsupported)
+                .setPositiveButton(android.R.string.ok, null)
+                .show();
+    }
+
+    private String suBinary() {
+        String[] candidates = {"/system/xbin/su", "/system/bin/su", "/sbin/su", "/su/bin/su"};
+        for (String candidate : candidates) {
+            if (new java.io.File(candidate).exists()) return candidate;
+        }
+        return null;
     }
 
     // ------------------------------------------------------------- favourites
