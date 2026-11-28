@@ -2,7 +2,6 @@ package com.carlaunchercp;
 
 import android.Manifest;
 import android.app.Activity;
-import android.app.admin.DevicePolicyManager;
 import android.app.AlertDialog;
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
@@ -14,12 +13,9 @@ import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.database.ContentObserver;
 import android.media.AudioManager;
-import android.net.Uri;
 import android.os.Bundle;
-import android.provider.Settings;
 import android.os.Handler;
 import android.os.Looper;
-import android.provider.Settings;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
@@ -56,8 +52,6 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
     private TextView clockView;
     private TextView dateView;
     private EqualizerBarsView clockBars;
-    private TextView gpsLabel;
-    private View gpsDot;
     private TextView maxView;
     private GridLayout favoritesGrid;
     private ImageView playPauseIcon;
@@ -73,6 +67,7 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
     private ImageView volumeIcon;
     private ImageView muteIcon;
     private View muteKey;
+    private int volumeBeforeMute = 0;
     private boolean volumeTracking;
     private boolean volumeMuted;
     private ContentObserver volumeObserver;
@@ -140,7 +135,6 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         speedometer.start();
         refreshFavorites();
         refreshTileSubtitles();
-        updateGpsChip();
         clockTick.run();
         audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
         audioTick.run();
@@ -261,7 +255,6 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         content.setTranslationY(Ui.dp(this, 10));
         content.animate().alpha(1f).translationY(0f).setDuration(320).start();
         updateClock();
-        updateGpsChip();
     }
 
     /** Height of a shortcut tile: taller than it is wide, so the five keys dominate the panel. */
@@ -342,28 +335,19 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
             header.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
         }
 
-        LinearLayout gpsChip = new LinearLayout(this);
-        gpsChip.setOrientation(LinearLayout.HORIZONTAL);
-        gpsChip.setGravity(Gravity.CENTER_VERTICAL);
-        gpsChip.setPadding(Ui.dp(this, 14), Ui.dp(this, 9), Ui.dp(this, 16), Ui.dp(this, 9));
-        gpsChip.setBackground(Ui.shape(0x16FFFFFF, 999f, this, 0x2EFFFFFF, 1f));
-        gpsChip.setClickable(true);
-        gpsChip.setOnClickListener(v -> handleGpsChipClick());
-
-        gpsDot = new View(this);
-        LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(Ui.dp(this, 9), Ui.dp(this, 9));
-        dotLp.rightMargin = Ui.dp(this, 9);
-        gpsDot.setBackground(Ui.oval(0xFF8A93A2, this, 0, 0));
-        gpsChip.addView(gpsDot, dotLp);
-
-        gpsLabel = Ui.text(this, getString(R.string.gps), 18f, 0xFFEDF3FB, Ui.display(this));
-        gpsLabel.setLetterSpacing(0.1f);
-        gpsChip.addView(gpsLabel);
+        // The car unit does not allow the accessibility/device-admin route needed for
+        // screen-off, so the screen-off key is gone. Mute and power-off live here instead
+        // of next to the volume slider, where they used to overlap it.
+        LinearLayout powerRow = new LinearLayout(this);
+        powerRow.setOrientation(LinearLayout.HORIZONTAL);
+        powerRow.setGravity(Gravity.CENTER_VERTICAL);
+        powerRow.addView(powerKey(R.drawable.ic_mute, R.string.mute, 0, v -> toggleMute()));
+        powerRow.addView(powerKey(R.drawable.ic_power, R.string.radio_off, 8, v -> turnRadioOff()));
 
         LinearLayout.LayoutParams chipLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         chipLp.rightMargin = Ui.dp(this, 12);
-        header.addView(gpsChip, chipLp);
+        header.addView(powerRow, chipLp);
 
         View themeButton = roundButton(R.drawable.ic_palette, 0, v ->
                 ThemePanel.show(this, theme, palette -> {
@@ -691,7 +675,7 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
             @Override
             public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
                 if (fromUser) applyVolume(progress);
-                showVolumeLevel(progress, seekBar.getMax(), fromUser);
+                showVolumeLevel(progress, seekBar.getMax(), progress == 0);
             }
 
             @Override
@@ -706,13 +690,10 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
             }
         });
 
-        row.addView(powerKey(R.drawable.ic_mute, R.string.mute, 0, v -> toggleMute()));
-        row.addView(powerKey(R.drawable.ic_screen, R.string.screen_off, 8, v -> turnScreenOff()));
-        row.addView(powerKey(R.drawable.ic_power, R.string.radio_off, 8, v -> turnRadioOff()));
         return row;
     }
 
-    /** Small square key next to the volume slider. */
+    /** Small square key in the header row: media mute and radio power-off. */
     private View powerKey(int iconRes, int descriptionRes, int leftMarginDp, View.OnClickListener listener) {
         FrameLayout box = new FrameLayout(this);
         box.setBackground(Ui.card(this, 0x1AFFFFFF, 0x0EFFFFFF, 14f, 0x26FFFFFF, 1.5f,
@@ -736,14 +717,13 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
     }
 
     /** Shows the step number exactly as the system numbers it (e.g. 10 of 30). */
-    private void showVolumeLevel(int level, int max, boolean fromUser) {
+    private void showVolumeLevel(int level, int max, boolean muted) {
         if (volumeValue == null) return;
-        boolean muted = fromUser && level == 0;
         volumeValue.setText(muted ? getString(R.string.mute_short) : String.valueOf(level));
-        volumeValue.setTextColor(level == 0 ? 0xFF8A93A2 : 0xFFDCE3EE);
+        volumeValue.setTextColor(muted ? 0xFF8A93A2 : 0xFFDCE3EE);
         if (volumeIcon != null) {
             volumeIcon.setImageTintList(ColorStateList.valueOf(
-                    level == 0 ? 0xFF9AA4B4 : theme.withAlpha(0xC7)));
+                    muted ? 0xFF9AA4B4 : theme.withAlpha(0xC7)));
         }
     }
 
@@ -756,19 +736,20 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         int level = Math.max(0, Math.min(max, manager.getStreamVolume(AudioManager.STREAM_MUSIC)));
         if (volumeBar.getMax() != max) volumeBar.setMax(max);
         if (volumeBar.getProgress() != level) volumeBar.setProgress(level);
-        boolean muted = manager.isStreamMute(AudioManager.STREAM_MUSIC);
-        showVolumeLevel(level, max, false);
+        // Units that ignore the mute request still drop the level to zero: both count as mute.
+        boolean muted = manager.isStreamMute(AudioManager.STREAM_MUSIC) || level == 0;
+        volumeMuted = muted;
+        showVolumeLevel(level, max, muted);
         if (muteIcon != null) {
             muteIcon.setImageTintList(ColorStateList.valueOf(muted ? theme.accent : 0xFFE8EDF6));
         }
-        if (muteKey != null) volumeMuted = muted;
     }
 
     private void applyVolume(int level) {
         AudioManager manager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
         if (manager == null) return;
         // A slider move always means "I want to hear this level", so drop a previous mute.
-        if (manager.isStreamMute(AudioManager.STREAM_MUSIC)) {
+                if (manager.isStreamMute(AudioManager.STREAM_MUSIC)) {
             manager.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, 0);
         }
         manager.setStreamVolume(AudioManager.STREAM_MUSIC, level, 0);
@@ -837,43 +818,34 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
 
     // ------------------------------------------------------------------ power
 
+    /**
+     * Mutes or restores the media stream. Many car units accept {@code ADJUST_MUTE} and then
+     * keep playing, so the level itself is taken to zero; unmuting puts back the level that
+     * was playing before the key was pressed.
+     */
     private void toggleMute() {
         AudioManager manager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
         if (manager == null) return;
-        boolean muted = manager.isStreamMute(AudioManager.STREAM_MUSIC);
-        manager.adjustStreamVolume(AudioManager.STREAM_MUSIC,
-                muted ? AudioManager.ADJUST_UNMUTE : AudioManager.ADJUST_MUTE, 0);
-        refreshVolume();
-    }
-
-    /** Turns the screen off through the device admin, asking for the permission the first time. */
-    private void turnScreenOff() {
-        DevicePolicyManager policy = (DevicePolicyManager) getSystemService(Context.DEVICE_POLICY_SERVICE);
-        ComponentName admin = new ComponentName(this, ScreenOffAdminReceiver.class);
-        if (policy != null && policy.isAdminActive(admin)) {
+        int max = Math.max(1, manager.getStreamMaxVolume(AudioManager.STREAM_MUSIC));
+        int level = manager.getStreamVolume(AudioManager.STREAM_MUSIC);
+        boolean muted = manager.isStreamMute(AudioManager.STREAM_MUSIC) || level == 0;
+        if (muted) {
             try {
-                policy.lockNow();
-                return;
+                manager.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, 0);
             } catch (Exception ignored) {
-                // Fall through to the permission request.
+            }
+            int target = volumeBeforeMute > 0 ? Math.min(volumeBeforeMute, max)
+                    : Math.max(1, max / 3);
+            manager.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0);
+        } else {
+            volumeBeforeMute = level;
+            manager.setStreamVolume(AudioManager.STREAM_MUSIC, 0, 0);
+            try {
+                manager.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, 0);
+            } catch (Exception ignored) {
             }
         }
-        if (policy == null) return;
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.screen_off)
-                .setMessage(R.string.device_admin_explain)
-                .setPositiveButton(android.R.string.ok, (dialog, which) -> {
-                    try {
-                        startActivity(new Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
-                                .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, admin)
-                                .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION,
-                                        getString(R.string.device_admin_explain))
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-                    } catch (Exception ignored) {
-                    }
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
+        refreshVolume();
     }
 
     /**
@@ -1207,36 +1179,6 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         });
     }
 
-    // ---------------------------------------------------------------------- GPS
-
-    private void updateGpsChip() {
-        if (gpsLabel == null) return;
-        if (permissionMissing) {
-            gpsLabel.setText(R.string.gps_off);
-            gpsLabel.setTextColor(0xFF97A0AE);
-            gpsDot.setBackground(Ui.oval(0xFF6D7685, this, 0, 0));
-        } else if (hasFix) {
-            gpsLabel.setText(R.string.gps_on);
-            gpsLabel.setTextColor(0xFFE7EDF6);
-            gpsDot.setBackground(Ui.oval(theme.accent, this, 0, 0));
-        } else {
-            gpsLabel.setText(R.string.gps_search);
-            gpsLabel.setTextColor(0xFF97A0AE);
-            gpsDot.setBackground(Ui.oval(0xFFB9A76B, this, 0, 0));
-        }
-    }
-
-    private void handleGpsChipClick() {
-        if (permissionMissing) {
-            startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                    Uri.parse("package:" + getPackageName()))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-        } else {
-            startActivity(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-        }
-    }
-
     @Override
     public void onSpeed(final float kmh, final boolean fix) {
         runOnUiThread(() -> {
@@ -1244,7 +1186,6 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
             gauge.setValue(fix ? kmh : 0f);
             if (fix != hasFix) {
                 hasFix = fix;
-                updateGpsChip();
             }
             if (fix && kmh > maxSpeed) {
                 maxSpeed = kmh;
@@ -1260,7 +1201,6 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
                     != PackageManager.PERMISSION_GRANTED;
             gauge.setHasFix(false);
             gauge.setDimmed(permissionMissing);
-            updateGpsChip();
         });
     }
 
@@ -1272,7 +1212,6 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
                 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
         permissionMissing = !granted;
         gauge.setDimmed(!granted);
-        updateGpsChip();
         if (granted) speedometer.start();
     }
 

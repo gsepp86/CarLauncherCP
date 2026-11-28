@@ -10,8 +10,8 @@ si guida.
 
 ## Funzioni
 
-- **Velocità oraria** — tachimetro circolare con velocità GPS in km/h, velocità massima
-  raggiunta e stato del fix (`GPS ATTIVO` / `CERCO GPS` / `GPS OFF`). A macchina ferma il
+- **Velocità oraria** — tachimetro circolare con velocità GPS in km/h e velocità massima
+  raggiunta. Senza fix il quadrante mostra `--`. A macchina ferma il
   valore resta esattamente **0**: le oscillazioni del GPS fino a **3 km/h** vengono
   filtrate con una soglia di fermo e un'isteresi, e se il fix sparisce la velocità non
   resta congelata sull'ultimo valore.
@@ -37,11 +37,10 @@ si guida.
   sul launcher è quello che mostra l'autoradio; a volume zero compare `MUTO`. Il cursore segue
   **in tempo reale la manopola**: ascolta il cambio del volume di sistema e lo ricontrolla ogni
   frazione di secondo, quindi si muove anche se giri la ghiera o usi i tasti al volante.
-- **Tasti rapidi** — alla destra del cursore volume ci sono tre tasti quadrati: **spegnimento
-  schermo** (usa il permesso di amministratore del dispositivo, richiesto la prima volta),
+- **Tasti rapidi** — in alto, dove prima c'era l'indicatore GPS, ci sono due tasti quadrati:
+  **muto** (porta a zero il volume multimediale e lo riporta al livello di prima) e
   **spegnimento autoradio** (con conferma: prova il comando di spegnimento del firmware o
-  `reboot -p` se l'autoradio è rootata, e avvisa se il firmware non lo permette) e **muto**
-  (spegne e riaccende l'audio multimediale senza perdere il livello impostato).
+  `reboot -p` se l'autoradio è rootata, e avvisa se il firmware non lo permette).
 - **Orologio e data** — ora bianca molto grande con accanto la data per esteso, per
   esempio `domenica 22 novembre`, e subito dopo le barre dell'equalizzatore, che si muovono
   **solo mentre qualcosa sta suonando** e restano ferme a volume spento.
@@ -75,7 +74,7 @@ senza passare dal pannello delle impostazioni.
 
 ## Installazione
 
-1. Scarica `CarLauncherCP-1.9.0.apk` dalla sezione **Releases**.
+1. Scarica `CarLauncherCP-1.9.1.apk` dalla sezione **Releases**.
 2. Copiala sul dispositivo (chiavetta USB, ADB, ecc.) e installala, abilitando
    l'installazione da origini sconosciute se richiesto.
 3. Al primo avvio concede il permesso **Posizione** (serve solo per la velocità GPS).
@@ -124,7 +123,6 @@ app/src/main/java/com/carlaunchercp/
   EqualizerBarsView.java barre animate accanto a orologio e data
   SmokeView.java         linee sottili animate dietro l'orologio e in basso
   MediaKeys.java         pausa e cambio traccia per l'app che sta suonando
-  ScreenOffAdminReceiver.java amministratore usato solo per spegnere lo schermo
   ThemePanel.java        pannello tema, lingua e app collegate
   AppPickerDialog.java   elenco app con ricerca (scelta app dei tasti)
   AllAppsDialog.java     griglia "Tutte le app" a due colonne a tutto schermo

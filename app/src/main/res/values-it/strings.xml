@@ -37,14 +37,11 @@
     <string name="favorites_add">Aggiungi</string>
 
     <string name="volume">Volume</string>
-    <string name="volume_percent">%1$d%%</string>
-    <string name="screen_off">Spegni schermo</string>
     <string name="radio_off">Spegni autoradio</string>
     <string name="mute">Muto</string>
     <string name="mute_short">MUTO</string>
     <string name="radio_off_confirm">Spegnere l\'autoradio? Lo schermo si spegne nello stesso modo del tasto di accensione.</string>
-    <string name="radio_off_unsupported">Questo firmware non consente alle app di spegnere l\'autoradio. Tieni premuta la manopola del volume, oppure usa il tasto \"Spegni schermo\".</string>
-    <string name="device_admin_explain">Consenti a Car Launcher CP di spegnere lo schermo.</string>
+    <string name="radio_off_unsupported">Questo firmware non consente alle app di spegnere l\'autoradio. Tieni premuta la manopola del volume, oppure usa il tasto di accensione dell\'autoradio.</string>
     <string name="add_favorite_title">Aggiungi app in evidenza</string>
     <string name="replace_app">Sostituisci app</string>
     <string name="remove_favorite">Rimuovi dalla home</string>
