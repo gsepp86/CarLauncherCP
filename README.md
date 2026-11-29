@@ -11,10 +11,12 @@ si guida.
 ## Funzioni
 
 - **Velocità oraria** — tachimetro circolare con velocità GPS in km/h e velocità massima
-  raggiunta. Senza fix il quadrante mostra `--`. A macchina ferma il
-  valore resta esattamente **0**: le oscillazioni del GPS fino a **3 km/h** vengono
-  filtrate con una soglia di fermo e un'isteresi, e se il fix sparisce la velocità non
-  resta congelata sull'ultimo valore.
+  raggiunta. Senza fix il quadrante mostra `--`. A macchina ferma il valore resta esattamente
+  **0**: la velocità dichiarata dal GPS non viene mai creduta da sola, perché il ricevitore da
+  fermo inventa anche 20-30 km/h. Il launcher misura lo spazio davvero percorso negli ultimi
+  secondi, ne toglie il rumore del fix e, se l'auto non si è spostata, segna **0**; mediana
+  sulle ultime letture, limite alla velocità dichiarata e isteresi completano il filtro. Se il
+  fix sparisce la velocità non resta congelata sull'ultimo valore.
 - **Dati dall'auto (CAN)** — se l'autoradio ha il modulo CAN, sotto al tachimetro compaiono i
   **chilometri del tragitto** (o i chilometri totali se il tragitto non è disponibile) e il
   livello di **benzina** e **metano** quando il veicolo li espone. La riga resta nascosta sulle
@@ -76,7 +78,7 @@ senza passare dal pannello delle impostazioni.
 
 ## Installazione
 
-1. Scarica `CarLauncherCP-1.9.2.apk` dalla sezione **Releases**.
+1. Scarica `CarLauncherCP-1.9.3.apk` dalla sezione **Releases**.
 2. Copiala sul dispositivo (chiavetta USB, ADB, ecc.) e installala, abilitando
    l'installazione da origini sconosciute se richiesto.
 3. Al primo avvio concede il permesso **Posizione** (serve solo per la velocità GPS).
