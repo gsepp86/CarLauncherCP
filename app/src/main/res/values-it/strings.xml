@@ -37,11 +37,10 @@
     <string name="favorites_add">Aggiungi</string>
 
     <string name="volume">Volume</string>
-    <string name="radio_off">Spegni autoradio</string>
-    <string name="mute">Muto</string>
+
+    <string name="system_settings">Impostazioni di sistema</string>
+    <string name="settings_unavailable">Questo firmware non apre le impostazioni da un app.</string>
     <string name="mute_short">MUTO</string>
-    <string name="radio_off_confirm">Spegnere l\'autoradio? Lo schermo si spegne nello stesso modo del tasto di accensione.</string>
-    <string name="radio_off_unsupported">Questo firmware non consente alle app di spegnere l\'autoradio. Tieni premuta la manopola del volume, oppure usa il tasto di accensione dell\'autoradio.</string>
     <string name="add_favorite_title">Aggiungi app in evidenza</string>
     <string name="replace_app">Sostituisci app</string>
     <string name="remove_favorite">Rimuovi dalla home</string>

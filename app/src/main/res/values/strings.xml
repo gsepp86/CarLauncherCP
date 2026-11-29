@@ -37,11 +37,10 @@
     <string name="favorites_add">Add</string>
 
     <string name="volume">Volume</string>
-    <string name="radio_off">Turn off radio</string>
-    <string name="mute">Mute</string>
+
+    <string name="system_settings">System settings</string>
+    <string name="settings_unavailable">This firmware does not open its settings screen from an app.</string>
     <string name="mute_short">MUTED</string>
-    <string name="radio_off_confirm">Power off the head unit? The screen goes off just like with the power key.</string>
-    <string name="radio_off_unsupported">This firmware does not let apps power the head unit off. Long press the volume knob, or use the power key on the unit.</string>
     <string name="add_favorite_title">Add favourite</string>
     <string name="replace_app">Replace app</string>
     <string name="remove_favorite">Remove from home</string>

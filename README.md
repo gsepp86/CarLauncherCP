@@ -37,10 +37,12 @@ si guida.
   sul launcher è quello che mostra l'autoradio; a volume zero compare `MUTO`. Il cursore segue
   **in tempo reale la manopola**: ascolta il cambio del volume di sistema e lo ricontrolla ogni
   frazione di secondo, quindi si muove anche se giri la ghiera o usi i tasti al volante.
-- **Tasti rapidi** — in alto, dove prima c'era l'indicatore GPS, ci sono due tasti quadrati:
-  **muto** (porta a zero il volume multimediale e lo riporta al livello di prima) e
-  **spegnimento autoradio** (con conferma: prova il comando di spegnimento del firmware o
-  `reboot -p` se l'autoradio è rootata, e avvisa se il firmware non lo permette).
+- **Impostazioni di sistema** — in alto, dove prima c'era l'indicatore GPS, un tasto apre direttamente
+  le impostazioni Android dell'autoradio (il firmware nasconde l'icona della app Impostazioni).
+  I vecchi tasti **muto** e **spegni autoradio** sono stati tolti: su questa unità facevano
+  chiudere il launcher, perché il firmware non accetta le chiamate di sistema per il muto e non
+  consente alle app di spegnere l'autoradio. Per il muto basta trascinare il cursore del volume
+  a zero (`MUTO`); per spegnere c'è il tasto di accensione dell'autoradio.
 - **Orologio e data** — ora bianca molto grande con accanto la data per esteso, per
   esempio `domenica 22 novembre`, e subito dopo le barre dell'equalizzatore, che si muovono
   **solo mentre qualcosa sta suonando** e restano ferme a volume spento.
@@ -74,7 +76,7 @@ senza passare dal pannello delle impostazioni.
 
 ## Installazione
 
-1. Scarica `CarLauncherCP-1.9.1.apk` dalla sezione **Releases**.
+1. Scarica `CarLauncherCP-1.9.2.apk` dalla sezione **Releases**.
 2. Copiala sul dispositivo (chiavetta USB, ADB, ecc.) e installala, abilitando
    l'installazione da origini sconosciute se richiesto.
 3. Al primo avvio concede il permesso **Posizione** (serve solo per la velocità GPS).

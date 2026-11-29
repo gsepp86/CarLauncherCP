@@ -28,6 +28,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
+import android.widget.Toast;
 import java.text.NumberFormat;
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -65,11 +66,7 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
     private SeekBar volumeBar;
     private TextView volumeValue;
     private ImageView volumeIcon;
-    private ImageView muteIcon;
-    private View muteKey;
-    private int volumeBeforeMute = 0;
     private boolean volumeTracking;
-    private boolean volumeMuted;
     private ContentObserver volumeObserver;
     private BroadcastReceiver volumeReceiver;
 
@@ -335,19 +332,16 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
             header.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
         }
 
-        // The car unit does not allow the accessibility/device-admin route needed for
-        // screen-off, so the screen-off key is gone. Mute and power-off live here instead
-        // of next to the volume slider, where they used to overlap it.
-        LinearLayout powerRow = new LinearLayout(this);
-        powerRow.setOrientation(LinearLayout.HORIZONTAL);
-        powerRow.setGravity(Gravity.CENTER_VERTICAL);
-        powerRow.addView(powerKey(R.drawable.ic_mute, R.string.mute, 0, v -> toggleMute()));
-        powerRow.addView(powerKey(R.drawable.ic_power, R.string.radio_off, 8, v -> turnRadioOff()));
-
-        LinearLayout.LayoutParams chipLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        chipLp.rightMargin = Ui.dp(this, 12);
-        header.addView(powerRow, chipLp);
+        // The mute and power-off keys are gone: this firmware crashes the launcher on the
+        // system mute call and does not let apps power the unit off. In their place sits a
+        // key to the Android settings, which the firmware otherwise hides. Mute is still one
+        // swipe away on the volume slider (level 0 shows MUTED) and power has its own key on
+        // the unit.
+        View settingsButton = roundButton(R.drawable.ic_settings, 0, v -> openSystemSettings());
+        LinearLayout.LayoutParams settingsLp = new LinearLayout.LayoutParams(
+                Ui.dp(this, 54), Ui.dp(this, 54));
+        settingsLp.rightMargin = Ui.dp(this, 12);
+        header.addView(settingsButton, settingsLp);
 
         View themeButton = roundButton(R.drawable.ic_palette, 0, v ->
                 ThemePanel.show(this, theme, palette -> {
@@ -693,29 +687,6 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         return row;
     }
 
-    /** Small square key in the header row: media mute and radio power-off. */
-    private View powerKey(int iconRes, int descriptionRes, int leftMarginDp, View.OnClickListener listener) {
-        FrameLayout box = new FrameLayout(this);
-        box.setBackground(Ui.card(this, 0x1AFFFFFF, 0x0EFFFFFF, 14f, 0x26FFFFFF, 1.5f,
-                theme.withAlpha(0x40)));
-        ImageView icon = Ui.icon(this, iconRes, 22f, 0xFFE8EDF6);
-        box.addView(icon, new FrameLayout.LayoutParams(Ui.dp(this, 22), Ui.dp(this, 22), Gravity.CENTER));
-        box.setContentDescription(getString(descriptionRes));
-        box.setClickable(true);
-        box.setFocusable(true);
-        box.setOnClickListener(listener);
-        Ui.pressScale(box);
-
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(this, 42), Ui.dp(this, 42));
-        lp.leftMargin = Ui.dp(this, leftMarginDp);
-        box.setLayoutParams(lp);
-        if (iconRes == R.drawable.ic_mute) {
-            muteIcon = icon;
-            muteKey = box;
-        }
-        return box;
-    }
-
     /** Shows the step number exactly as the system numbers it (e.g. 10 of 30). */
     private void showVolumeLevel(int level, int max, boolean muted) {
         if (volumeValue == null) return;
@@ -738,18 +709,14 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         if (volumeBar.getProgress() != level) volumeBar.setProgress(level);
         // Units that ignore the mute request still drop the level to zero: both count as mute.
         boolean muted = manager.isStreamMute(AudioManager.STREAM_MUSIC) || level == 0;
-        volumeMuted = muted;
         showVolumeLevel(level, max, muted);
-        if (muteIcon != null) {
-            muteIcon.setImageTintList(ColorStateList.valueOf(muted ? theme.accent : 0xFFE8EDF6));
-        }
     }
 
     private void applyVolume(int level) {
         AudioManager manager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
         if (manager == null) return;
         // A slider move always means "I want to hear this level", so drop a previous mute.
-                if (manager.isStreamMute(AudioManager.STREAM_MUSIC)) {
+        if (manager.isStreamMute(AudioManager.STREAM_MUSIC)) {
             manager.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, 0);
         }
         manager.setStreamVolume(AudioManager.STREAM_MUSIC, level, 0);
@@ -816,83 +783,30 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         }
     }
 
-    // ------------------------------------------------------------------ power
+    // --------------------------------------------------------------- settings
 
     /**
-     * Mutes or restores the media stream. Many car units accept {@code ADJUST_MUTE} and then
-     * keep playing, so the level itself is taken to zero; unmuting puts back the level that
-     * was playing before the key was pressed.
+     * Opens the head unit's own Android settings. These firmwares hide the settings launcher,
+     * so a couple of intents are tried before giving up and telling the driver that the unit
+     * does not export one.
      */
-    private void toggleMute() {
-        AudioManager manager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
-        if (manager == null) return;
-        int max = Math.max(1, manager.getStreamMaxVolume(AudioManager.STREAM_MUSIC));
-        int level = manager.getStreamVolume(AudioManager.STREAM_MUSIC);
-        boolean muted = manager.isStreamMute(AudioManager.STREAM_MUSIC) || level == 0;
-        if (muted) {
+    private void openSystemSettings() {
+        String[] actions = {
+                android.provider.Settings.ACTION_SETTINGS,
+                "android.settings.SETTINGS",
+                "com.android.settings.SETTINGS"
+        };
+        for (String action : actions) {
             try {
-                manager.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, 0);
-            } catch (Exception ignored) {
-            }
-            int target = volumeBeforeMute > 0 ? Math.min(volumeBeforeMute, max)
-                    : Math.max(1, max / 3);
-            manager.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0);
-        } else {
-            volumeBeforeMute = level;
-            manager.setStreamVolume(AudioManager.STREAM_MUSIC, 0, 0);
-            try {
-                manager.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, 0);
-            } catch (Exception ignored) {
-            }
-        }
-        refreshVolume();
-    }
-
-    /**
-     * Asks the head unit to power off. Android gives no public API for this, so the usual
-     * routes of the aftermarket units are tried in turn: the system shutdown broadcast (works
-     * on rooted units) and then {@code reboot -p} through su. When the firmware allows
-     * neither, the dialog says so instead of failing silently.
-     */
-    private void turnRadioOff() {
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.radio_off)
-                .setMessage(R.string.radio_off_confirm)
-                .setPositiveButton(android.R.string.ok, (dialog, which) -> requestShutdown())
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
-    }
-
-    private void requestShutdown() {
-        // Rooted units: the firmware's own power-off. Chinese head units usually ship su.
-        if (suBinary() != null) {
-            try {
-                Runtime.getRuntime().exec(new String[]{suBinary(), "-c", "reboot -p"});
+                Intent intent = new Intent(action);
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(intent);
                 return;
             } catch (Exception ignored) {
-                // Denied or blocked: fall through to the shutdown broadcast.
+                // Try the next intent: some firmwares only export their own settings screen.
             }
         }
-        try {
-            sendBroadcast(new Intent("android.intent.action.ACTION_REQUEST_SHUTDOWN")
-                    .putExtra("android.intent.extra.KEY_CONFIRM", false)
-                    .addFlags(Intent.FLAG_RECEIVER_FOREGROUND));
-        } catch (Exception ignored) {
-        }
-        // Nothing else can be done without platform permissions; say so if the unit stays on.
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.radio_off)
-                .setMessage(R.string.radio_off_unsupported)
-                .setPositiveButton(android.R.string.ok, null)
-                .show();
-    }
-
-    private String suBinary() {
-        String[] candidates = {"/system/xbin/su", "/system/bin/su", "/sbin/su", "/su/bin/su"};
-        for (String candidate : candidates) {
-            if (new java.io.File(candidate).exists()) return candidate;
-        }
-        return null;
+        Toast.makeText(this, R.string.settings_unavailable, Toast.LENGTH_LONG).show();
     }
 
     // ------------------------------------------------------------- favourites
