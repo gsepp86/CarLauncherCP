@@ -16,11 +16,20 @@ si guida.
   fermo inventa anche 20-30 km/h. Il launcher misura lo spazio davvero percorso negli ultimi
   secondi, ne toglie il rumore del fix e, se l'auto non si è spostata, segna **0**; mediana
   sulle ultime letture, limite alla velocità dichiarata e isteresi completano il filtro. Se il
-  fix sparisce la velocità non resta congelata sull'ultimo valore.
-- **Dati dall'auto (CAN)** — se l'autoradio ha il modulo CAN, sotto al tachimetro compaiono i
-  **chilometri del tragitto** (o i chilometri totali se il tragitto non è disponibile) e il
-  livello di **benzina** e **metano** quando il veicolo li espone. La riga resta nascosta sulle
-  autoradio che non trasmettono questi dati: nessun numero inventato.
+  fix sparisce la velocità non resta congelata sull'ultimo valore. Il permesso di posizione
+  viene chiesto una sola volta, al primo avvio: se l'autoradio accende il GPS qualche istante
+  dopo l'accensione dell'auto, o lo perde durante l'avviamento del motore, il launcher lo
+  riaggancia da solo senza chiedere nulla.
+- **Dati dall'auto (CAN)** — se l'autoradio ha il modulo CAN, sotto al tachimetro compaiono in
+  due colonne tutti i valori che l'auto espone: **chilometri del tragitto** e **totali**, livello
+  di **benzina** e **metano**, **autonomia**, **consumi** in L/100 km, **giri motore**,
+  **temperatura del liquido di raffreddamento**, **temperatura esterna** e **tensione della
+  batteria**. Vengono mostrati solo i dati realmente ricevuti, al massimo otto per non rubare
+  spazio al quadrante: sulle autoradio che non trasmettono questi valori la riga resta nascosta,
+  senza numeri inventati.
+- **Tasti grandi** — le cinque scorciatoie (Radio, Musica BT, Musica, Telefono, Navigatore)
+  sono quadrati che coincidono con la propria icona: il disegno occupa tutta la larghezza del
+  tasto, senza riquadro interno, con il nome in basso.
 - **Radio FM** — apre l'app radio del tuo autoradio: viene cercata automaticamente fra i
   pacchetti più diffusi, altrimenti la scegli tu e la scelta viene ricordata.
 - **Musica BT** — apre la musica in streaming dal Bluetooth (app di sistema o quella che
@@ -78,7 +87,7 @@ senza passare dal pannello delle impostazioni.
 
 ## Installazione
 
-1. Scarica `CarLauncherCP-1.9.3.apk` dalla sezione **Releases**.
+1. Scarica `CarLauncherCP-1.10.0.apk` dalla sezione **Releases**.
 2. Copiala sul dispositivo (chiavetta USB, ADB, ecc.) e installala, abilitando
    l'installazione da origini sconosciute se richiesto.
 3. Al primo avvio concede il permesso **Posizione** (serve solo per la velocità GPS).

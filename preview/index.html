@@ -162,10 +162,10 @@
   .gauge-wrap { flex: 1; display: grid; place-items: center; min-height: 0; position: relative; }
 
   /* distance and fuel read from the car bus, under the speed readout */
-  .can-row { display: flex; gap: 8px; margin: 2px 0 8px; }
-  .can-col { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-  .can-col .k { font-size: 10.5px; letter-spacing: 1.4px; color: #9AA4B4; font-weight: 600; }
-  .can-col .v { font-size: 17px; font-weight: 700; color: #FFFFFF; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .can-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 8px; margin: 2px 0 6px; }
+  .can-col { min-width: 0; display: flex; flex-direction: column; }
+  .can-col .k { font-size: 9.5px; letter-spacing: 1.2px; color: #9AA4B4; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .can-col .v { font-size: 14.5px; font-weight: 700; color: #FFFFFF; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .gauge { width: 100%; height: 100%; max-width: 300px; max-height: 300px; overflow: visible; }
   .gauge .track { fill: none; stroke: rgba(255,255,255,.085); stroke-width: 13; stroke-linecap: round; }
   .gauge .progress {
@@ -188,8 +188,8 @@
 
   .tile {
     position: relative;
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
-    padding: 6px 7px;
+    display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 2px;
+    padding: 4px 4px 7px;
     border-radius: 22px; border: 1px solid var(--line);
     background: linear-gradient(180deg, #161B23, #10141A);
     cursor: pointer; transition: transform .14s ease, border-color .2s, box-shadow .25s;
@@ -197,15 +197,12 @@
   }
   .tile:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--accent) 40%, transparent); box-shadow: 0 12px 30px -18px color-mix(in srgb, var(--accent) 80%, transparent); }
   .tile:active { transform: scale(.985); }
-  .tile .icon-box {
-    width: 68px; height: 68px; border-radius: 22px; flex: 0 0 68px;
-    display: grid; place-items: center;
-    background: #1A2029; border: 2px solid rgba(255,255,255,.14);
-  }
-  .tile .icon-box svg { width: 46px; height: 46px; }
+  /* the key is the icon: no plate, the glyph takes the whole width of the button */
+  .tile .glyph { flex: 1; width: 100%; min-height: 0; display: grid; place-items: center; }
+  .tile .glyph svg { width: 100%; height: 100%; }
   .tile .copy { min-width: 0; width: 100%; text-align: center; }
-  .tile .title { font-size: 22px; font-weight: 700; letter-spacing: .2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .tile .sub { font-size: 13.5px; color: #9AA4B4; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tile .title { font-size: 21px; font-weight: 700; letter-spacing: .2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tile .sub { font-size: 13px; color: #9AA4B4; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
   /* level bars: still until something is playing (here: nothing is) */
   .hdr-eq { display: flex; align-items: flex-end; gap: 3px; height: 32px; width: 38px; margin-left: 14px; }
@@ -220,12 +217,12 @@
     border-color: rgba(255,255,255,.25);
     box-shadow: 0 18px 40px -24px color-mix(in srgb, var(--accent) 95%, transparent);
   }
-  .tile.primary .icon-box { background: rgba(255,176,32,.26); border-color: rgba(255,176,32,.58); }
+  .tile.primary { border-color: rgba(255,255,255,.45); }
   .tile.primary .sub { color: rgba(255,255,255,.8); }
-  .tile.bt .icon-box { background: rgba(47,143,255,.16); border-color: rgba(47,143,255,.5); }
-  .tile.music .icon-box { background: rgba(176,123,255,.16); border-color: rgba(176,123,255,.5); }
-  .tile.phone .icon-box { background: rgba(46,204,113,.16); border-color: rgba(46,204,113,.5); }
-  .tile.nav .icon-box { background: color-mix(in srgb, var(--accent) 16%, transparent); border-color: color-mix(in srgb, var(--accent) 52%, transparent); }
+  .tile.bt { border-color: rgba(47,143,255,.5); }
+  .tile.music { border-color: rgba(176,123,255,.5); }
+  .tile.phone { border-color: rgba(46,204,113,.5); }
+  .tile.nav { border-color: color-mix(in srgb, var(--accent) 52%, transparent); }
 
   .fav { flex: 1; padding: 14px 14px 10px; display: flex; flex-direction: column; min-height: 0; }
   .fav-head { display: flex; align-items: center; justify-content: space-between; }
@@ -414,17 +411,24 @@
           <div class="unit">KM/H</div>
         </div>
       </div>
-      <div class="can-row">
-        <div class="can-col"><span class="k">TRAGITTO</span><span class="v">12.480 km</span></div>
+      <div class="can-grid">
+        <div class="can-col"><span class="k">TRAGITTO</span><span class="v">124 km</span></div>
+        <div class="can-col"><span class="k">CHILOMETRI</span><span class="v">184.290 km</span></div>
         <div class="can-col"><span class="k">BENZINA</span><span class="v">62%</span></div>
         <div class="can-col"><span class="k">METANO</span><span class="v">38%</span></div>
+        <div class="can-col"><span class="k">AUTONOMIA</span><span class="v">412 km</span></div>
+        <div class="can-col"><span class="k">CONSUMI</span><span class="v">6,4 L/100</span></div>
+        <div class="can-col"><span class="k">GIRI MOTORE</span><span class="v">2.140 giri/min</span></div>
+        <div class="can-col"><span class="k">RAFFREDDAMENTO</span><span class="v">88°C</span></div>
+        <div class="can-col"><span class="k">ESTERNO</span><span class="v">17°C</span></div>
+        <div class="can-col"><span class="k">BATTERIA</span><span class="v">12,4 V</span></div>
       </div>
     </section>
 
     <div class="right">
       <div class="tiles">
         <div class="tile primary">
-          <span class="icon-box">
+          <span class="glyph">
             <svg viewBox="0 0 24 24">
               <path d="M7,8 L15,3.6" stroke="#FFB74D" stroke-width="1.6" stroke-linecap="round" fill="none"/>
               <rect x="2" y="8" width="20" height="10" rx="2" fill="#E53935"/>
@@ -437,28 +441,28 @@
         </div>
 
         <div class="tile bt">
-          <span class="icon-box">
+          <span class="glyph">
             <svg viewBox="0 0 24 24"><path fill="#2196F3" d="M17.71,7.71L12,2h-1v7.59L6.41,5 5,6.41 10.59,12 5,17.59 6.41,19 11,14.41V22h1l5.71,-5.71 -4.3,-4.29 4.3,-4.29zM13,5.83l1.88,1.88L13,9.59V5.83zM14.88,16.29L13,18.17v-3.76l1.88,1.88z"/></svg>
           </span>
           <div class="copy"><div class="title">Musica BT</div><div class="sub">Riproduci via Bluetooth</div></div>
         </div>
 
         <div class="tile music">
-          <span class="icon-box">
+          <span class="glyph">
             <svg viewBox="0 0 24 24"><path fill="#B388FF" d="M12,3v10.55c-0.59,-0.34 -1.27,-0.55 -2,-0.55 -2.21,0 -4,1.79 -4,4s1.79,4 4,4 4,-1.79 4,-4V7h4V3h-6z"/></svg>
           </span>
           <div class="copy"><div class="title">Musica</div><div class="sub">Riproduci dalla memoria</div></div>
         </div>
 
         <div class="tile phone">
-          <span class="icon-box">
+          <span class="glyph">
             <svg viewBox="0 0 24 24"><path fill="#34C759" d="M6.62,10.79c1.44,2.83 3.76,5.14 6.59,6.59l2.2,-2.2c0.27,-0.27 0.67,-0.36 1.02,-0.24 1.12,0.37 2.33,0.57 3.57,0.57 0.55,0 1,0.45 1,1V20c0,0.55 -0.45,1 -1,1 -9.39,0 -17,-7.61 -17,-17 0,-0.55 0.45,-1 1,-1h3.5c0.55,0 1,0.45 1,1 0,1.25 0.2,2.45 0.57,3.57 0.11,0.35 0.03,0.74 -0.25,1.02l-2.2,2.2z"/></svg>
           </span>
           <div class="copy"><div class="title">Telefono</div><div class="sub">Chiama in vivavoce</div></div>
         </div>
 
         <div class="tile nav">
-          <span class="icon-box">
+          <span class="glyph">
             <svg viewBox="0 0 24 24">
               <path fill="#3D9BFF" d="M12,2L4.5,20.29l0.71,0.71L12,18l6.79,3 0.71,-0.71z"/>
               <path fill="#BBDEFB" d="M12,6.4l4,10.1 -4,-1.8 -4,1.8z"/>

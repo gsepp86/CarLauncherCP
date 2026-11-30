@@ -75,7 +75,7 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
     /** Hidden framework constants, spelled out because the SDK stubs do not expose them. */
     private static final String VOLUME_CHANGED_ACTION = "android.media.VOLUME_CHANGED_ACTION";
     private static final String EXTRA_VOLUME_STREAM_TYPE = "android.media.EXTRA_VOLUME_STREAM_TYPE";
-    private LinearLayout canRow;
+    private GridLayout canRow;
     private CanBusReader canBus;
 
     private float maxSpeed = 0f;
@@ -122,7 +122,7 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         theme = ThemePalette.byId(prefs.themeId());
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         buildUi();
-        speedometer = new Speedometer(this, this);
+        speedometer = new Speedometer(this, this, prefs);
         canBus = new CanBusReader(this, this);
     }
 
@@ -504,14 +504,14 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         card.addView(gauge, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        // Distance and fuel from the car bus, right under the speed readout.
-        canRow = new LinearLayout(this);
-        canRow.setOrientation(LinearLayout.HORIZONTAL);
+        // Everything the car bus sends, in two compact columns right under the speed readout.
+        canRow = new GridLayout(this);
+        canRow.setColumnCount(2);
         canRow.setVisibility(View.GONE);
         LinearLayout.LayoutParams canLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         canLp.topMargin = Ui.dp(this, 2);
-        canLp.bottomMargin = Ui.dp(this, 8);
+        canLp.bottomMargin = Ui.dp(this, 6);
         card.addView(canRow, canLp);
         return card;
     }
@@ -1136,7 +1136,7 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         runOnUiThread(() -> showCanData(data));
     }
 
-    /** Distance and fuel under the speed gauge; hidden when the unit reports nothing. */
+    /** Everything the bus reports, in two columns under the gauge; hidden when it is empty. */
     private void showCanData(CanBusReader.Data data) {
         if (canRow == null) return;
         canRow.removeAllViews();
@@ -1147,21 +1147,55 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         Locale locale = getResources().getConfiguration().getLocales().get(0);
         NumberFormat numbers = NumberFormat.getIntegerInstance(locale);
 
-        if (data.tripKm != null || data.totalKm != null) {
-            boolean trip = data.tripKm != null;
-            float km = trip ? data.tripKm : data.totalKm;
-            canRow.addView(canColumn(getString(trip ? R.string.can_trip : R.string.can_total),
-                    getString(R.string.can_km, numbers.format(Math.round(km)))), canColumnParams());
+        if (data.tripKm != null) {
+            addCanCell(getString(R.string.can_trip),
+                    getString(R.string.can_km, numbers.format(Math.round(data.tripKm))));
+        }
+        if (data.totalKm != null) {
+            addCanCell(getString(R.string.can_total),
+                    getString(R.string.can_km, numbers.format(Math.round(data.totalKm))));
         }
         if (data.petrolPercent != null || data.petrolLiters != null) {
-            canRow.addView(canColumn(getString(R.string.can_petrol),
-                    canAmount(data.petrolPercent, data.petrolLiters, numbers)), canColumnParams());
+            addCanCell(getString(R.string.can_petrol),
+                    canAmount(data.petrolPercent, data.petrolLiters, numbers));
         }
         if (data.methanePercent != null || data.methaneLiters != null) {
-            canRow.addView(canColumn(getString(R.string.can_methane),
-                    canAmount(data.methanePercent, data.methaneLiters, numbers)), canColumnParams());
+            addCanCell(getString(R.string.can_methane),
+                    canAmount(data.methanePercent, data.methaneLiters, numbers));
+        }
+        if (data.rangeKm != null) {
+            addCanCell(getString(R.string.can_range),
+                    getString(R.string.can_km, numbers.format(Math.round(data.rangeKm))));
+        }
+        if (data.consumption != null) {
+            addCanCell(getString(R.string.can_consumption),
+                    getString(R.string.can_consumption_value,
+                            String.format(locale, "%.1f", data.consumption)));
+        }
+        if (data.rpm != null) {
+            addCanCell(getString(R.string.can_rpm),
+                    getString(R.string.can_rpm_value, numbers.format(Math.round(data.rpm))));
+        }
+        if (data.coolantC != null) {
+            addCanCell(getString(R.string.can_coolant),
+                    getString(R.string.can_temp_value, String.valueOf(Math.round(data.coolantC))));
+        }
+        if (data.outsideC != null) {
+            addCanCell(getString(R.string.can_outside),
+                    getString(R.string.can_temp_value, String.valueOf(Math.round(data.outsideC))));
+        }
+        if (data.batteryVolts != null) {
+            addCanCell(getString(R.string.can_battery),
+                    getString(R.string.can_volts_value,
+                            String.format(locale, "%.1f", data.batteryVolts)));
         }
         canRow.setVisibility(View.VISIBLE);
+    }
+
+    /** Four rows of two: more than eight readings would starve the gauge. */
+    private void addCanCell(String label, String value) {
+        if (canRow.getChildCount() >= 8) return;
+        canRow.addView(canColumn(label, value), canCellParams());
     }
 
     private String canAmount(Float percent, Float liters, NumberFormat numbers) {
@@ -1174,22 +1208,24 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         LinearLayout column = new LinearLayout(this);
         column.setOrientation(LinearLayout.VERTICAL);
 
-        TextView head = Ui.text(this, label, 10.5f, 0xFF9AA4B4, Ui.displayBold(this));
-        head.setLetterSpacing(0.14f);
+        TextView head = Ui.text(this, label, 9.5f, 0xFF9AA4B4, Ui.displayBold(this));
+        head.setLetterSpacing(0.12f);
         head.setSingleLine(true);
         column.addView(head);
 
-        TextView reading = Ui.text(this, value, 17f, 0xFFFFFFFF, Ui.displayBold(this));
+        TextView reading = Ui.text(this, value, 14.5f, 0xFFFFFFFF, Ui.displayBold(this));
         reading.setSingleLine(true);
         reading.setEllipsize(TextUtils.TruncateAt.END);
         column.addView(reading);
         return column;
     }
 
-    private LinearLayout.LayoutParams canColumnParams() {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0,
-                ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        lp.rightMargin = Ui.dp(this, 8);
+    private GridLayout.LayoutParams canCellParams() {
+        GridLayout.LayoutParams lp = new GridLayout.LayoutParams();
+        lp.width = 0;
+        lp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+        lp.columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1, 1f);
+        lp.setMargins(0, 0, Ui.dp(this, 8), Ui.dp(this, 3));
         return lp;
     }
 

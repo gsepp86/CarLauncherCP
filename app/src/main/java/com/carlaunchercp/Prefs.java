@@ -20,6 +20,7 @@ public final class Prefs {
     private static final String K_NAV = "nav_component";
     private static final String K_FAVORITES = "favorites";
     private static final String K_LANGUAGE = "language";
+    private static final String K_GPS_ASKED = "gps_permission_asked";
 
     private final SharedPreferences sp;
 
@@ -65,6 +66,15 @@ public final class Prefs {
 
     public void setLanguage(String tag) {
         sp.edit().putString(K_LANGUAGE, tag).apply();
+    }
+
+    /** True once the location dialog has been shown, so it is never repeated on later starts. */
+    public boolean gpsPrompted() {
+        return sp.getBoolean(K_GPS_ASKED, false);
+    }
+
+    public void setGpsPrompted(boolean value) {
+        sp.edit().putBoolean(K_GPS_ASKED, value).apply();
     }
 
     public String navTarget() {

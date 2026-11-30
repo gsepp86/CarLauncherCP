@@ -26,6 +26,16 @@
     <string name="can_methane">METHANE</string>
     <string name="can_km">%1$s km</string>
     <string name="can_liters">%1$s L</string>
+    <string name="can_range">RANGE</string>
+    <string name="can_consumption">CONSUMPTION</string>
+    <string name="can_rpm">ENGINE</string>
+    <string name="can_coolant">COOLANT</string>
+    <string name="can_outside">OUTSIDE</string>
+    <string name="can_battery">BATTERY</string>
+    <string name="can_consumption_value">%1$s L/100</string>
+    <string name="can_rpm_value">%1$s rpm</string>
+    <string name="can_temp_value">%1$s°C</string>
+    <string name="can_volts_value">%1$s V</string>
 
     <string name="media_previous">Previous track</string>
     <string name="media_play">Play</string>

@@ -23,6 +23,11 @@ import java.util.ArrayList;
  * reported as stopped no matter what the receiver says. On top of that the last three readings
  * are medianed, the reading is capped by the ground covered, and a dead band with hysteresis
  * keeps the gauge still at a red light. A stale fix is dropped instead of freezing the value.</p>
+ *
+ * <p>Car units power their GPS after the app starts and some of them lose it while the engine
+ * cranks: the provider is therefore watched and re-opened by itself instead of asking the driver
+ * to enable a location that is already on. The permission dialog is shown once, the first time
+ * the launcher runs, and never again on later starts.</p>
  */
 public final class Speedometer implements LocationListener {
 
@@ -42,9 +47,12 @@ public final class Speedometer implements LocationListener {
     private static final long MIN_WINDOW_MS = 4_000L;
     /** Older fixes are dropped: the window slides, it never grows into the whole trip. */
     private static final long MAX_WINDOW_MS = 15_000L;
+    /** How often a provider that was off at boot is checked again. */
+    private static final long PROVIDER_RETRY_MS = 4_000L;
 
     private final Activity activity;
     private final Listener listener;
+    private final Prefs prefs;
     private final Handler handler = new Handler(Looper.getMainLooper());
     /** Sliding window of accepted fixes, used to measure the ground actually covered. */
     private final ArrayList<Location> window = new ArrayList<>();
@@ -54,7 +62,8 @@ public final class Speedometer implements LocationListener {
     private LocationManager manager;
     private int recentCount;
     private boolean running;
-    private boolean permissionRequested;
+    private boolean requested;
+    private boolean retrying;
     private boolean moving;
     private float smoothed;
 
@@ -66,17 +75,41 @@ public final class Speedometer implements LocationListener {
         }
     };
 
-    public Speedometer(Activity activity, Listener listener) {
+    /** Car units switch the GPS on a moment after the app: reopen it without bothering anyone. */
+    private final Runnable providerRetry = new Runnable() {
+        @Override
+        public void run() {
+            retrying = false;
+            if (!running || manager == null) return;
+            boolean enabled;
+            try {
+                enabled = manager.isProviderEnabled(LocationManager.GPS_PROVIDER);
+            } catch (Exception e) {
+                enabled = false;
+            }
+            if (enabled) {
+                listen();
+            } else {
+                scheduleProviderRetry();
+            }
+        }
+    };
+
+    public Speedometer(Activity activity, Listener listener, Prefs prefs) {
         this.activity = activity;
         this.listener = listener;
+        this.prefs = prefs;
     }
 
     public void start() {
         if (activity.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
                 != PackageManager.PERMISSION_GRANTED) {
             listener.onGpsPermissionMissing();
-            if (!permissionRequested) {
-                permissionRequested = true;
+            // Ask once, ever: on a car unit the driver cannot reach the permission screen, and a
+            // dialog on every start is worse than a dim gauge.
+            if (!requested && !prefs.gpsPrompted()) {
+                requested = true;
+                prefs.setGpsPrompted(true);
                 activity.requestPermissions(new String[]{
                         Manifest.permission.ACCESS_FINE_LOCATION,
                         Manifest.permission.ACCESS_COARSE_LOCATION}, 41);
@@ -89,19 +122,21 @@ public final class Speedometer implements LocationListener {
             listener.onGpsPermissionMissing();
             return;
         }
+        reset();
+        running = true;
+        boolean enabled;
         try {
-            reset();
-            if (!manager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
-                listener.onSpeed(0f, false);
-            }
-            manager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 900L, 0f, this,
-                    Looper.getMainLooper());
-            running = true;
-        } catch (SecurityException e) {
-            listener.onGpsPermissionMissing();
+            enabled = manager.isProviderEnabled(LocationManager.GPS_PROVIDER);
         } catch (Exception e) {
-            listener.onSpeed(0f, false);
+            enabled = false;
         }
+        if (!enabled) {
+            // GPS still coming up after ignition: show no fix and wait for it quietly.
+            listener.onSpeed(0f, false);
+            scheduleProviderRetry();
+            return;
+        }
+        listen();
     }
 
     public void stop() {
@@ -112,8 +147,28 @@ public final class Speedometer implements LocationListener {
             }
         }
         handler.removeCallbacks(fixTimeout);
+        handler.removeCallbacks(providerRetry);
+        retrying = false;
         running = false;
         reset();
+    }
+
+    private void listen() {
+        if (manager == null) return;
+        try {
+            manager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 900L, 0f, this,
+                    Looper.getMainLooper());
+        } catch (SecurityException e) {
+            listener.onGpsPermissionMissing();
+        } catch (Exception e) {
+            scheduleProviderRetry();
+        }
+    }
+
+    private void scheduleProviderRetry() {
+        if (retrying) return;
+        retrying = true;
+        handler.postDelayed(providerRetry, PROVIDER_RETRY_MS);
     }
 
     @Override
@@ -224,6 +279,7 @@ public final class Speedometer implements LocationListener {
 
     @Override
     public void onProviderEnabled(String provider) {
+        if (running) listen();
     }
 
     @Override
@@ -231,5 +287,7 @@ public final class Speedometer implements LocationListener {
         handler.removeCallbacks(fixTimeout);
         reset();
         listener.onSpeed(0f, false);
+        // Units lose the GPS for a second while the engine cranks: reopen it by ourselves.
+        if (running) scheduleProviderRetry();
     }
 }
