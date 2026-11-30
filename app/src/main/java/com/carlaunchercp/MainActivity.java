@@ -81,6 +81,8 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
     private float maxSpeed = 0f;
     private boolean hasFix = false;
     private boolean permissionMissing = false;
+    private boolean startupChecked = false;
+    private boolean resumed = false;
 
     private final Handler clockHandler = new Handler(Looper.getMainLooper());
     private final Runnable clockTick = new Runnable() {
@@ -97,6 +99,30 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         public void run() {
             refreshVolume();
             clockHandler.postDelayed(this, 800L);
+        }
+    };
+
+    /**
+     * At boot the unit stays silent until somebody opens a player. When the option is on, the
+     * launcher asks the active media session to resume the track it had paused; if no session
+     * answers, it reopens the last audio app, which starts its own playback.
+     */
+    private final Runnable resumePlayback = new Runnable() {
+        @Override
+        public void run() {
+            if (!resumed || isPlaying()) return;
+            MediaKeys.send(MainActivity.this, MediaKeys.PLAY);
+            clockHandler.postDelayed(resumeFallback, 2_500L);
+        }
+    };
+
+    /** No media session answered the play key: fall back to the app the driver used last. */
+    private final Runnable resumeFallback = new Runnable() {
+        @Override
+        public void run() {
+            if (!resumed || isPlaying()) return;
+            String target = prefs.lastAudio();
+            if (target != null) LauncherActions.launchComponent(MainActivity.this, target);
         }
     };
 
@@ -140,6 +166,12 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         volumeTick.run();
         canBus.start();
         applyImmersive();
+        resumed = true;
+        // Once per launch, not on every resume: coming back from an app must not start music.
+        if (!startupChecked) {
+            startupChecked = true;
+            if (prefs.resumeMedia()) clockHandler.postDelayed(resumePlayback, 3_000L);
+        }
     }
 
     @Override
@@ -149,6 +181,9 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         clockHandler.removeCallbacks(clockTick);
         clockHandler.removeCallbacks(audioTick);
         clockHandler.removeCallbacks(volumeTick);
+        clockHandler.removeCallbacks(resumePlayback);
+        clockHandler.removeCallbacks(resumeFallback);
+        resumed = false;
         if (clockBars != null) clockBars.setRunning(false);
         unregisterVolumeObserver();
         canBus.stop();
@@ -1035,8 +1070,17 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         if (navTile != null) navTile.setSubtitle(navSubtitle());
     }
 
+    private boolean isPlaying() {
+        try {
+            return audioManager != null && audioManager.isMusicActive();
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     private void openRadio() {
         if (LauncherActions.openRadio(this, prefs)) {
+            prefs.setLastAudio(prefs.radioTarget());
             radioTile.setSubtitle(radioSubtitle());
             return;
         }
@@ -1046,18 +1090,23 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
     private void chooseRadioApp() {
         AppPickerDialog.show(this, theme, getString(R.string.choose_radio), component -> {
             prefs.setRadioTarget(component.flattenToString());
+            prefs.setLastAudio(component.flattenToString());
             radioTile.setSubtitle(radioSubtitle());
         });
     }
 
     private void openMusic() {
-        if (LauncherActions.openMusic(this, prefs)) return;
+        if (LauncherActions.openMusic(this, prefs)) {
+            prefs.setLastAudio(prefs.musicTarget());
+            return;
+        }
         chooseMusicApp();
     }
 
     private void chooseMusicApp() {
         AppPickerDialog.show(this, theme, getString(R.string.choose_music), component -> {
             prefs.setMusicTarget(component.flattenToString());
+            prefs.setLastAudio(component.flattenToString());
             musicTile.setSubtitle(musicSubtitle());
             LauncherActions.launchComponent(this, component.flattenToString());
         });
@@ -1065,13 +1114,17 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
 
     private void openMusic2() {
         String saved = prefs.musicTarget2();
-        if (saved != null && LauncherActions.launchComponent(this, saved)) return;
+        if (saved != null && LauncherActions.launchComponent(this, saved)) {
+            prefs.setLastAudio(saved);
+            return;
+        }
         chooseMusic2App();
     }
 
     private void chooseMusic2App() {
         AppPickerDialog.show(this, theme, getString(R.string.choose_music_2), component -> {
             prefs.setMusicTarget2(component.flattenToString());
+            prefs.setLastAudio(component.flattenToString());
             music2Tile.setSubtitle(music2Subtitle());
             LauncherActions.launchComponent(this, component.flattenToString());
         });

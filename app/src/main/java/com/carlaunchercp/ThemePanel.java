@@ -2,6 +2,7 @@ package com.carlaunchercp;
 
 import android.app.Activity;
 import android.app.Dialog;
+import android.content.Context;
 import android.util.DisplayMetrics;
 import android.view.Gravity;
 import android.view.View;
@@ -124,6 +125,36 @@ public final class ThemePanel {
 
         root.addView(divider(activity));
 
+        // Startup behaviour: a silent boot, or pick up where the radio left off.
+        LinearLayout resumeRow = new LinearLayout(activity);
+        resumeRow.setOrientation(LinearLayout.HORIZONTAL);
+        resumeRow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView resumeTitle = Ui.text(activity, activity.getString(R.string.resume_title), 18f,
+                0xFFE6EBF4, Ui.medium(activity));
+        resumeRow.addView(resumeTitle, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        final TextView resumeOn = pill(activity, current,
+                activity.getString(R.string.resume_on), prefs.resumeMedia(), null);
+        final TextView resumeOff = pill(activity, current,
+                activity.getString(R.string.resume_off), !prefs.resumeMedia(), null);
+        resumeOn.setOnClickListener(v -> {
+            prefs.setResumeMedia(true);
+            stylePill(resumeOn, current, true);
+            stylePill(resumeOff, current, false);
+        });
+        LinearLayout.LayoutParams resumeOffLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        resumeOffLp.leftMargin = Ui.dp(activity, 8);
+        resumeRow.addView(resumeOn);
+        resumeRow.addView(resumeOff, resumeOffLp);
+        root.addView(resumeRow);
+
+        TextView resumeHint = Ui.text(activity, activity.getString(R.string.resume_hint),
+                13.5f, 0xFF7C8492, Ui.medium(activity));
+        root.addView(resumeHint);
+
+        root.addView(divider(activity));
+
         TextView section = Ui.text(activity, activity.getString(R.string.apps_section), 14f,
                 0xFF8B94A2, Ui.displayBold(activity));
         section.setLetterSpacing(0.2f);
@@ -211,20 +242,25 @@ public final class ThemePanel {
         activity.recreate();
     }
 
-    private static View pill(Activity activity, ThemePalette theme, String text,
-                             boolean selected, Runnable onClick) {
-        TextView pill = Ui.text(activity, text, 16f,
-                selected ? ThemePalette.blackText(theme.accent) : 0xFFC3CBD8,
-                Ui.displayBold(activity));
+    private static TextView pill(Activity activity, ThemePalette theme, String text,
+                                 boolean selected, Runnable onClick) {
+        TextView pill = Ui.text(activity, text, 16f, 0xFFC3CBD8, Ui.displayBold(activity));
         pill.setGravity(Gravity.CENTER);
         pill.setPadding(Ui.dp(activity, 18), Ui.dp(activity, 8),
                 Ui.dp(activity, 18), Ui.dp(activity, 8));
-        pill.setBackground(selected
-                ? Ui.shape(theme.accent, 999f, activity, 0, 0)
-                : Ui.shape(0x14FFFFFF, 999f, activity, 0x1FFFFFFF, 1f));
+        stylePill(pill, theme, selected);
         pill.setClickable(true);
-        pill.setOnClickListener(v -> onClick.run());
+        if (onClick != null) pill.setOnClickListener(v -> onClick.run());
         return pill;
+    }
+
+    /** Repaints a pill as chosen or not, so a toggle updates in place without reopening. */
+    private static void stylePill(TextView pill, ThemePalette theme, boolean selected) {
+        Context c = pill.getContext();
+        pill.setTextColor(selected ? ThemePalette.blackText(theme.accent) : 0xFFC3CBD8);
+        pill.setBackground(selected
+                ? Ui.shape(theme.accent, 999f, c, 0, 0)
+                : Ui.shape(0x14FFFFFF, 999f, c, 0x1FFFFFFF, 1f));
     }
 
     private static String valueFor(Activity activity, String flattened, String fallback) {

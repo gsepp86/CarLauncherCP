@@ -74,6 +74,10 @@
     <string name="value_auto">Automatica</string>
     <string name="value_to_choose">Da scegliere</string>
     <string name="language_title">Lingua</string>
+    <string name="resume_title">Riproduzione all\'avvio</string>
+    <string name="resume_on">SÌ</string>
+    <string name="resume_off">NO</string>
+    <string name="resume_hint">Se attivo, all\'avvio il launcher riprende la traccia che stava suonando, oppure riapre l\'ultima app audio, invece di restare muto.</string>
     <string name="language_italian">Italiano</string>
     <string name="language_english">English</string>
 

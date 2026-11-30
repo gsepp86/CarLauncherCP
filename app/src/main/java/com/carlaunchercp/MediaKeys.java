@@ -18,6 +18,7 @@ public final class MediaKeys {
 
     public static final int PREVIOUS = KeyEvent.KEYCODE_MEDIA_PREVIOUS;
     public static final int PLAY_PAUSE = KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE;
+    public static final int PLAY = KeyEvent.KEYCODE_MEDIA_PLAY;
     public static final int NEXT = KeyEvent.KEYCODE_MEDIA_NEXT;
 
     private MediaKeys() {

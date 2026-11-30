@@ -30,6 +30,11 @@ si guida.
 - **Tasti grandi** — le cinque scorciatoie (Radio, Musica BT, Musica, Telefono, Navigatore)
   sono quadrati che coincidono con la propria icona: il disegno occupa tutta la larghezza del
   tasto, senza riquadro interno, con il nome in basso.
+- **Ripresa all'avvio** — se l'opzione è attiva (lo è di serie, si spegne dal pannello del
+  tema, riga **Riproduzione all'avvio**), quando il launcher parte non resta muto: chiede alla
+  sessione media attiva di riprendere la traccia che stava suonando e, se nessuna risponde,
+  riapre l'ultima app audio usata. Non interviene se qualcosa sta già suonando e non tocca la
+  musica quando torni da un'altra app.
 - **Radio FM** — apre l'app radio del tuo autoradio: viene cercata automaticamente fra i
   pacchetti più diffusi, altrimenti la scegli tu e la scelta viene ricordata.
 - **Musica BT** — apre la musica in streaming dal Bluetooth (app di sistema o quella che
@@ -87,7 +92,7 @@ senza passare dal pannello delle impostazioni.
 
 ## Installazione
 
-1. Scarica `CarLauncherCP-1.10.0.apk` dalla sezione **Releases**.
+1. Scarica `CarLauncherCP-1.10.1.apk` dalla sezione **Releases**.
 2. Copiala sul dispositivo (chiavetta USB, ADB, ecc.) e installala, abilitando
    l'installazione da origini sconosciute se richiesto.
 3. Al primo avvio concede il permesso **Posizione** (serve solo per la velocità GPS).

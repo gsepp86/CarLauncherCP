@@ -74,6 +74,10 @@
     <string name="value_auto">Automatic</string>
     <string name="value_to_choose">To choose</string>
     <string name="language_title">Language</string>
+    <string name="resume_title">Playback at startup</string>
+    <string name="resume_on">ON</string>
+    <string name="resume_off">OFF</string>
+    <string name="resume_hint">When on, the launcher resumes the track that was playing, or reopens the last audio app, without staying silent at boot.</string>
     <string name="language_italian">Italiano</string>
     <string name="language_english">English</string>
 

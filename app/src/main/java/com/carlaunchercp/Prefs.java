@@ -21,6 +21,8 @@ public final class Prefs {
     private static final String K_FAVORITES = "favorites";
     private static final String K_LANGUAGE = "language";
     private static final String K_GPS_ASKED = "gps_permission_asked";
+    private static final String K_RESUME_MEDIA = "resume_media";
+    private static final String K_LAST_AUDIO = "last_audio_app";
 
     private final SharedPreferences sp;
 
@@ -75,6 +77,24 @@ public final class Prefs {
 
     public void setGpsPrompted(boolean value) {
         sp.edit().putBoolean(K_GPS_ASKED, value).apply();
+    }
+
+    /** Startup behaviour: pick up the track or the audio app where it was left. On by default. */
+    public boolean resumeMedia() {
+        return sp.getBoolean(K_RESUME_MEDIA, true);
+    }
+
+    public void setResumeMedia(boolean value) {
+        sp.edit().putBoolean(K_RESUME_MEDIA, value).apply();
+    }
+
+    /** Last audio app the driver opened, so the launcher can bring it back at startup. */
+    public String lastAudio() {
+        return sp.getString(K_LAST_AUDIO, null);
+    }
+
+    public void setLastAudio(String flattened) {
+        if (flattened != null) sp.edit().putString(K_LAST_AUDIO, flattened).apply();
     }
 
     public String navTarget() {
