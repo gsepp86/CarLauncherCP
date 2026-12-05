@@ -24,6 +24,7 @@
     background: #06070A;
     color: var(--text);
     overflow: hidden;
+    text-transform: uppercase;
     -webkit-font-smoothing: antialiased;
   }
 
@@ -114,6 +115,9 @@
   .clock { font-weight: 700; font-size: 68px; line-height: .9; letter-spacing: .5px; text-shadow: 0 2px 12px rgba(0,0,0,.7); }
   .date { font-size: 24px; letter-spacing: .4px; color: #E3EAF5; margin-left: 16px; text-shadow: 0 2px 10px rgba(0,0,0,.7); }
   .spacer { flex: 1; }
+  .now { flex: 1; min-width: 0; margin-left: 20px; padding-right: 12px; }
+  .now .k { font-size: 13px; letter-spacing: 2.6px; color: #BEC8D8; font-weight: 700; }
+  .now .t { font-size: 30px; font-weight: 700; line-height: 1.05; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 2px 10px rgba(0,0,0,.7); }
 
   .round-btn {
     width: 54px; height: 54px; border-radius: 50%;
@@ -127,10 +131,10 @@
   .round-btn:active { transform: scale(.94); }
   .round-btn svg { width: 28px; height: 28px; }
 
-  /* transport keys for whichever app is playing */
-  .transport { display: flex; align-items: center; gap: 8px; }
+  /* transport keys under the speed readout: wide, round, easy to hit while driving */
+  .transport { display: flex; align-items: stretch; gap: 10px; margin-top: 8px; }
   .tbtn {
-    width: 44px; height: 44px; border-radius: 50%; padding: 0; cursor: pointer;
+    flex: 1; min-width: 0; height: 78px; border-radius: 999px; padding: 0; cursor: pointer;
     display: grid; place-items: center; color: #fff;
     border: 2px solid rgba(255,255,255,.30);
     background: linear-gradient(180deg, rgba(255,255,255,.14), rgba(255,255,255,.08));
@@ -138,13 +142,13 @@
   }
   .tbtn:hover { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
   .tbtn:active { transform: scale(.94); }
-  .tbtn svg { width: 22px; height: 22px; }
+  .tbtn svg { width: 34px; height: 34px; }
   .tbtn.main {
-    width: 52px; height: 52px; border: 2px solid rgba(255,255,255,.72);
+    border: 2px solid rgba(255,255,255,.72);
     background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 78%, white), color-mix(in srgb, var(--accent) 88%, black));
     box-shadow: 0 12px 26px -16px color-mix(in srgb, var(--accent) 90%, transparent);
   }
-  .tbtn.main svg { width: 24px; height: 24px; }
+  .tbtn.main svg { width: 40px; height: 40px; }
 
   /* ---------------- body ---------------- */
   main { flex: 1; display: grid; grid-template-columns: .32fr .68fr; gap: 18px; min-height: 0; }
@@ -202,7 +206,6 @@
   .tile .glyph svg { width: 100%; height: 100%; }
   .tile .copy { min-width: 0; width: 100%; text-align: center; }
   .tile .title { font-size: 21px; font-weight: 700; letter-spacing: .2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .tile .sub { font-size: 13px; color: #9AA4B4; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
   /* level bars: still until something is playing (here: nothing is) */
   .hdr-eq { display: flex; align-items: flex-end; gap: 3px; height: 32px; width: 38px; margin-left: 14px; }
@@ -212,20 +215,21 @@
   .hdr-eq i:nth-child(3) { --lvl: .43; }
   .hdr-eq i:nth-child(4) { --lvl: .64; }
 
-  .tile.primary {
-    background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 94%, white), color-mix(in srgb, var(--accent) 76%, black));
-    border-color: rgba(255,255,255,.25);
-    box-shadow: 0 18px 40px -24px color-mix(in srgb, var(--accent) 95%, transparent);
+  .tile.radio { --tile: #FFB020; border-color: rgba(255,176,32,.5); }
+  .tile.bt { --tile: #2F8FFF; border-color: rgba(47,143,255,.5); }
+  .tile.music { --tile: #B07BFF; border-color: rgba(176,123,255,.5); }
+  .tile.phone { --tile: #2ECC71; border-color: rgba(46,204,113,.5); }
+  .tile.nav { --tile: var(--accent); border-color: color-mix(in srgb, var(--accent) 52%, transparent); }
+  /* only the shortcut whose app is playing lights its plate */
+  .tile.run {
+    background: linear-gradient(160deg, color-mix(in srgb, var(--tile) 92%, white), color-mix(in srgb, var(--tile) 74%, black));
+    border-color: rgba(255,255,255,.45);
+    box-shadow: 0 18px 40px -24px color-mix(in srgb, var(--tile) 95%, transparent);
   }
-  .tile.primary { border-color: rgba(255,255,255,.45); }
-  .tile.primary .sub { color: rgba(255,255,255,.8); }
-  .tile.bt { border-color: rgba(47,143,255,.5); }
-  .tile.music { border-color: rgba(176,123,255,.5); }
-  .tile.phone { border-color: rgba(46,204,113,.5); }
-  .tile.nav { border-color: color-mix(in srgb, var(--accent) 52%, transparent); }
 
   .fav { flex: 1; padding: 14px 14px 10px; display: flex; flex-direction: column; min-height: 0; }
   .fav-head { display: flex; align-items: center; justify-content: space-between; }
+  .fav-head .card-label { font-size: 24px; color: #DCE3EE; }
   .fav-head .edit { font-size: 18px; color: var(--accent); cursor: pointer; padding: 2px 6px; border-radius: 8px; }
   .fav-head .edit:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); }
   .fav-row { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(2, 1fr); gap: 6px; min-height: 0; margin-top: 4px; }
@@ -237,12 +241,12 @@
   }
   .fav-cell:hover { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
   .fav-cell:hover .fav-box { transform: translateY(-2px); }
-  .fav-box { width: 34px; height: 34px; display: grid; place-items: center; flex: 0 0 34px; }
-  .fav-box svg { width: 34px; height: 34px; }
-  .fav-box.add { width: 22px; height: 22px; flex: 0 0 22px; }
+  .fav-box { width: 46px; height: 46px; display: grid; place-items: center; flex: 0 0 46px; }
+  .fav-box svg { width: 46px; height: 46px; }
+  .fav-box.add { width: 26px; height: 26px; flex: 0 0 26px; }
   .fav-box.add svg { color: var(--accent); }
   .fav-cell.add { background: color-mix(in srgb, var(--accent) 13%, transparent); border-color: color-mix(in srgb, var(--accent) 42%, transparent); }
-  .fav-name { font-size: 18px; color: #DCE3EE; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fav-name { font-size: 22px; color: #DCE3EE; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .fav-name.accent { color: color-mix(in srgb, var(--accent) 80%, white); }
 
   /* media volume, under the highlighted apps */
@@ -355,20 +359,11 @@
   <header>
     <div class="clock">07:14</div>
     <div class="date">lunedì 23 novembre</div>
-    <span class="hdr-eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-    <div class="spacer"></div>
-    <div class="transport">
-      <button class="tbtn" aria-label="Traccia precedente">
-        <svg viewBox="0 0 24 24"><path fill="currentColor" d="M6 6h2.2v12H6zM18.5 6.4v11.2L9.9 12z"/></svg>
-      </button>
-      <button class="tbtn main" aria-label="Pausa">
-        <svg viewBox="0 0 24 24"><path fill="currentColor" d="M6.9 5.5h3.6v13H6.9zM13.5 5.5h3.6v13h-3.6z"/></svg>
-      </button>
-      <button class="tbtn" aria-label="Traccia successiva">
-        <svg viewBox="0 0 24 24"><path fill="currentColor" d="M15.8 6H18v12h-2.2zM5.5 6.4v11.2L14.1 12z"/></svg>
-      </button>
+        <span class="hdr-eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+    <div class="now">
+      <div class="k">In riproduzione</div>
+      <div class="t">Notturno · Ludovico Einaudi</div>
     </div>
-    <div class="spacer"></div>
     <button class="round-btn" id="settingsBtn" title="Impostazioni di sistema" aria-label="Impostazioni di sistema">
       <svg viewBox="0 0 24 24"><path fill="#E8EDF6" d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84a.48.48 0 0 0-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.74 8.87a.49.49 0 0 0 .12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.49.49 0 0 0-.12-.61l-2.03-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z"/></svg>
     </button>
@@ -423,11 +418,22 @@
         <div class="can-col"><span class="k">ESTERNO</span><span class="v">17°C</span></div>
         <div class="can-col"><span class="k">BATTERIA</span><span class="v">12,4 V</span></div>
       </div>
+      <div class="transport">
+        <button class="tbtn" aria-label="Traccia precedente">
+          <svg viewBox="0 0 24 24"><path fill="currentColor" d="M6 6h2.2v12H6zM18.5 6.4v11.2L9.9 12z"/></svg>
+        </button>
+        <button class="tbtn main" aria-label="Pausa">
+          <svg viewBox="0 0 24 24"><path fill="currentColor" d="M6.9 5.5h3.6v13H6.9zM13.5 5.5h3.6v13h-3.6z"/></svg>
+        </button>
+        <button class="tbtn" aria-label="Traccia successiva">
+          <svg viewBox="0 0 24 24"><path fill="currentColor" d="M15.8 6H18v12h-2.2zM5.5 6.4v11.2L14.1 12z"/></svg>
+        </button>
+      </div>
     </section>
 
     <div class="right">
       <div class="tiles">
-        <div class="tile primary">
+        <div class="tile radio">
           <span class="glyph">
             <svg viewBox="0 0 24 24">
               <path d="M7,8 L15,3.6" stroke="#FFB74D" stroke-width="1.6" stroke-linecap="round" fill="none"/>
@@ -437,28 +443,28 @@
               <circle cx="17.6" cy="15.2" r="1.7" fill="#FFB74D"/>
             </svg>
           </span>
-          <div class="copy"><div class="title">Radio FM</div><div class="sub">Ascolta la radio</div></div>
+          <div class="copy"><div class="title">Radio FM</div></div>
         </div>
 
-        <div class="tile bt">
+        <div class="tile bt run">
           <span class="glyph">
             <svg viewBox="0 0 24 24"><path fill="#2196F3" d="M17.71,7.71L12,2h-1v7.59L6.41,5 5,6.41 10.59,12 5,17.59 6.41,19 11,14.41V22h1l5.71,-5.71 -4.3,-4.29 4.3,-4.29zM13,5.83l1.88,1.88L13,9.59V5.83zM14.88,16.29L13,18.17v-3.76l1.88,1.88z"/></svg>
           </span>
-          <div class="copy"><div class="title">Musica BT</div><div class="sub">Riproduci via Bluetooth</div></div>
+          <div class="copy"><div class="title">Musica BT</div></div>
         </div>
 
         <div class="tile music">
           <span class="glyph">
             <svg viewBox="0 0 24 24"><path fill="#B388FF" d="M12,3v10.55c-0.59,-0.34 -1.27,-0.55 -2,-0.55 -2.21,0 -4,1.79 -4,4s1.79,4 4,4 4,-1.79 4,-4V7h4V3h-6z"/></svg>
           </span>
-          <div class="copy"><div class="title">Musica</div><div class="sub">Riproduci dalla memoria</div></div>
+          <div class="copy"><div class="title">Musica</div></div>
         </div>
 
         <div class="tile phone">
           <span class="glyph">
             <svg viewBox="0 0 24 24"><path fill="#34C759" d="M6.62,10.79c1.44,2.83 3.76,5.14 6.59,6.59l2.2,-2.2c0.27,-0.27 0.67,-0.36 1.02,-0.24 1.12,0.37 2.33,0.57 3.57,0.57 0.55,0 1,0.45 1,1V20c0,0.55 -0.45,1 -1,1 -9.39,0 -17,-7.61 -17,-17 0,-0.55 0.45,-1 1,-1h3.5c0.55,0 1,0.45 1,1 0,1.25 0.2,2.45 0.57,3.57 0.11,0.35 0.03,0.74 -0.25,1.02l-2.2,2.2z"/></svg>
           </span>
-          <div class="copy"><div class="title">Telefono</div><div class="sub">Chiama in vivavoce</div></div>
+          <div class="copy"><div class="title">Telefono</div></div>
         </div>
 
         <div class="tile nav">
@@ -468,7 +474,7 @@
               <path fill="#BBDEFB" d="M12,6.4l4,10.1 -4,-1.8 -4,1.8z"/>
             </svg>
           </span>
-          <div class="copy"><div class="title">Navigatore</div><div class="sub">Google Maps</div></div>
+          <div class="copy"><div class="title">Navigatore</div></div>
         </div>
       </div>
 

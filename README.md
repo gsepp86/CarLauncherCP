@@ -3,8 +3,8 @@
 Launcher per autoradio Android: un'unica schermata "da plancia" con velocità GPS,
 radio FM, due scorciatoie musicali, telefono, navigatore, app in evidenza e tema
 colore selezionabile. Il tema predefinito è il rosso, ma l'accento dell'interfaccia
-si cambia al volo. Testi grandi e icone colorate, pensati per essere letti mentre
-si guida.
+si cambia al volo. Testi grandi, tutti in stampatello, e icone colorate, pensati per
+essere letti mentre si guida.
 
 ![Schermata principale](screenshots/launcher.png)
 
@@ -29,7 +29,9 @@ si guida.
   senza numeri inventati.
 - **Tasti grandi** — le cinque scorciatoie (Radio, Musica BT, Musica, Telefono, Navigatore)
   sono quadrati che coincidono con la propria icona: il disegno occupa tutta la larghezza del
-  tasto, senza riquadro interno, con il nome in basso.
+  tasto, senza riquadro interno, con il nome in basso e **nessuna scritta sotto**. La placca si
+  illumina solo sul tasto della sorgente che sta suonando (per esempio **Musica**), così si
+  capisce a colpo d'occhio cosa è in ascolto invece di avere sempre la Radio accesa.
 - **Ripresa all'avvio** — se l'opzione è attiva (lo è di serie, si spegne dal pannello del
   tema, riga **Riproduzione all'avvio**), quando il launcher parte non resta muto: chiede alla
   sessione media attiva di riprendere la traccia che stava suonando e, se nessuna risponde,
@@ -46,8 +48,8 @@ si guida.
 - **Navigatore** — apre l'app di navigazione scelta fra quelle installate sul sistema
   (Google Maps, Waze, Here, TomTom, Sygic, OsmAnd, Yandex, iGO e altre). Se non ne è
   stata scelta una viene rilevata automaticamente; la scelta resta memorizzata.
-- **App in evidenza** — fino a 6 scorciatoie scelte da te. Tieni premuta una scorciatoia
-  per sostituirla o rimuoverla.
+- **App in evidenza** — fino a 6 scorciatoie scelte da te, con icona grande e nome in
+  stampatello. Tieni premuta una scorciatoia per sostituirla o rimuoverla.
 - **Volume** — sotto le app in evidenza c'è il cursore del volume multimediale. Accanto mostra
   **lo stesso numero del sistema** (per esempio `10`, non una percentuale), così quello che leggi
   sul launcher è quello che mostra l'autoradio; a volume zero compare `MUTO`. Il cursore segue
@@ -65,14 +67,19 @@ si guida.
   Dietro l'orologio salgono sottili linee colorate, su una banda che resta alta quanto
   l'intestazione; la stessa animazione chiude l'interfaccia in basso, in una striscia
   sottile a filo schermo, così il corpo centrale ha più spazio.
+- **Brano in riproduzione** — accanto a ora e data compare quello che sta suonando: il titolo
+  e l'artista della traccia, oppure la stazione della radio; se il player non espone niente,
+  il nome dell'app audio in ascolto. Per leggere i titoli serve l'**accesso alle notifiche**:
+  il primo tocco sulla scritta apre la schermata di sistema dove attivarlo, poi basta. Senza
+  quel permesso la riga mostra il nome dell'app che suona.
 - **Tutte le app** — il tasto in alto a destra apre una griglia a due colonne che occupa
   quasi tutto lo schermo: celle grandi, icona e nome leggibili, ricerca con filtro anche
   sulle lettere accentate. Tocco sull'icona = app a tutto schermo.
-- **Comandi musicali** — i tre comandi in alto (`‹` indietro, pausa/riproduci, `›` avanti)
-  mandano i tasti multimediali di sistema all'app che sta suonando in quel momento: pausa e
-  cambio traccia funzionano con qualunque player (radio FM, Spotify, YouTube Music, podcast)
-  senza aprire l'app. I tasti hanno un contorno marcato che li stacca dallo sfondo anche in
-  trasparenza; su schermi stretti scendono su una riga sotto l'orologio.
+- **Comandi musicali** — i tre comandi (`‹` indietro, pausa/riproduci, `›` avanti) stanno
+  **sotto al tachimetro**, larghi quanto la card e alti 78 dp: si schiacciano senza guardare,
+  anche in curva. Mandano i tasti multimediali di sistema all'app che sta suonando in quel
+  momento: pausa e cambio traccia funzionano con qualunque player (radio FM, Spotify,
+  YouTube Music, podcast) senza aprire l'app.
 - **Tema colore** — 11 accenti (Rosso, Corallo, Arancio, Ambra, Verde, Turchese, Blu,
   Indaco, Viola, Magenta, Ghiaccio). Il colore viene applicato a sfondo, tachimetro,
   bordi e card, e resta memorizzato.
@@ -80,8 +87,9 @@ si guida.
   (riga `Lingua`). Anche date e dialoghi seguono la lingua scelta.
 - **Tasti principali** — cinque tasti grandi (Radio, Musica BT, Musica, Telefono,
   Navigatore) disposti in fila su schermo orizzontale e in griglia su verticale, più alti che
-  larghi, con icone grandi e ognuna sulla propria placca colorata. Le app in evidenza hanno
-  celle un po' più raccolte, così i tasti restano la parte più visibile della plancia.
+  larghi, con icone grandi e ognuna sulla propria placca colorata. Solo il tasto della
+  sorgente in ascolto resta illuminato; le app in evidenza hanno icone più grandi e titolo
+  in stampatello.
 
 Tieni premuto un tasto (Radio, Musica BT, Musica, Navigatore) per cambiare l'app collegata
 senza passare dal pannello delle impostazioni.
@@ -92,7 +100,7 @@ senza passare dal pannello delle impostazioni.
 
 ## Installazione
 
-1. Scarica `CarLauncherCP-1.10.1.apk` dalla sezione **Releases**.
+1. Scarica `CarLauncherCP-1.11.0.apk` dalla sezione **Releases**.
 2. Copiala sul dispositivo (chiavetta USB, ADB, ecc.) e installala, abilitando
    l'installazione da origini sconosciute se richiesto.
 3. Al primo avvio concede il permesso **Posizione** (serve solo per la velocità GPS).
@@ -141,6 +149,8 @@ app/src/main/java/com/carlaunchercp/
   EqualizerBarsView.java barre animate accanto a orologio e data
   SmokeView.java         linee sottili animate dietro l'orologio e in basso
   MediaKeys.java         pausa e cambio traccia per l'app che sta suonando
+  NowPlaying.java        titolo della traccia o stazione, letto dalle notifiche
+  NowPlayingService.java listener delle notifiche multimediali
   ThemePanel.java        pannello tema, lingua e app collegate
   AppPickerDialog.java   elenco app con ricerca (scelta app dei tasti)
   AllAppsDialog.java     griglia "Tutte le app" a due colonne a tutto schermo

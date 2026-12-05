@@ -3,15 +3,10 @@
     <string name="app_name">Car Launcher CP</string>
 
     <string name="tile_radio">Radio FM</string>
-    <string name="tile_radio_sub">Listen to the radio</string>
     <string name="tile_music">Music</string>
-    <string name="tile_music_sub">Play from your phone</string>
     <string name="tile_music_2">Music 2</string>
-    <string name="tile_music_2_sub">Second music app</string>
     <string name="tile_phone">Phone</string>
-    <string name="tile_phone_sub">Hands-free calling</string>
     <string name="tile_nav">Navigation</string>
-    <string name="tile_nav_sub">Pick the navigation app</string>
 
     <string name="speed_label">SPEED</string>
     <string name="speed_max">MAX %1$d</string>
@@ -24,6 +19,10 @@
     <string name="media_play">Play</string>
     <string name="media_pause">Pause</string>
     <string name="media_next">Next track</string>
+
+    <string name="now_playing">Now playing</string>
+    <string name="now_playing_hint">Tap to allow notification access: it lets the launcher read the title of the track that is playing.</string>
+    <string name="now_playing_unavailable">This firmware does not open the notification settings.</string>
 
     <string name="favorites_title">FEATURED APPS</string>
     <string name="favorites_edit">Edit</string>

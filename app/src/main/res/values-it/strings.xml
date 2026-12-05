@@ -3,15 +3,10 @@
     <string name="app_name">Car Launcher CP</string>
 
     <string name="tile_radio">Radio</string>
-    <string name="tile_radio_sub">Ascolta la radio</string>
     <string name="tile_music">Musica BT</string>
-    <string name="tile_music_sub">Riproduci via Bluetooth</string>
     <string name="tile_music_2">Musica</string>
-    <string name="tile_music_2_sub">Riproduci dalla memoria</string>
     <string name="tile_phone">Telefono</string>
-    <string name="tile_phone_sub">Chiama in vivavoce</string>
     <string name="tile_nav">Navigatore</string>
-    <string name="tile_nav_sub">Scegli l\'app di navigazione</string>
 
     <string name="speed_label">VELOCITÀ</string>
     <string name="speed_max">MAX %1$d</string>
@@ -41,6 +36,10 @@
     <string name="media_play">Riproduci</string>
     <string name="media_pause">Pausa</string>
     <string name="media_next">Traccia successiva</string>
+
+    <string name="now_playing">In riproduzione</string>
+    <string name="now_playing_hint">Tocca per attivare l\'accesso alle notifiche: serve per leggere il titolo della traccia in riproduzione.</string>
+    <string name="now_playing_unavailable">Questo firmware non apre le impostazioni delle notifiche.</string>
 
     <string name="favorites_title">APP IN EVIDENZA</string>
     <string name="favorites_edit">Modifica</string>

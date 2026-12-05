@@ -16,6 +16,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 
 /** Styling helpers shared by every screen of the launcher. */
@@ -28,6 +29,11 @@ public final class Ui {
 
     public static int dp(Context c, float value) {
         return Math.round(value * c.getResources().getDisplayMetrics().density);
+    }
+
+    /** Upper-case copy for the texts the framework draws itself (dialog titles and lists). */
+    public static String caps(String value) {
+        return value == null ? "" : value.toUpperCase(Locale.getDefault());
     }
 
     public static Typeface font(Context c, String asset, int fallbackStyle) {
@@ -118,6 +124,9 @@ public final class Ui {
         view.setText(value);
         view.setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp);
         view.setTextColor(color);
+        // Every caption of the launcher is set in block capitals: read at a glance from the
+        // driver's seat, where mixed case is one detail too many.
+        view.setAllCaps(true);
         view.setIncludeFontPadding(false);
         if (typeface != null) view.setTypeface(typeface);
         return view;

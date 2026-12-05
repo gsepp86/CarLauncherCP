@@ -3,6 +3,7 @@ package com.carlaunchercp;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 
 import java.util.List;
@@ -156,6 +157,17 @@ public final class LauncherActions {
                     .loadLabel(context.getPackageManager()).toString();
         } catch (Exception e) {
             return component.getPackageName();
+        }
+    }
+
+    /** Name of an installed package, for the now-playing line when no track title is readable. */
+    public static String packageLabel(Context context, String packageName) {
+        if (packageName == null || packageName.isEmpty()) return "";
+        try {
+            PackageManager pm = context.getPackageManager();
+            return pm.getApplicationLabel(pm.getApplicationInfo(packageName, 0)).toString();
+        } catch (Exception e) {
+            return "";
         }
     }
 

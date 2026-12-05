@@ -54,6 +54,8 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
     private TextView dateView;
     private EqualizerBarsView clockBars;
     private TextView maxView;
+    private LinearLayout nowPlayingBlock;
+    private TextView nowPlayingText;
     private GridLayout favoritesGrid;
     private ImageView playPauseIcon;
     private FrameLayout playPauseButton;
@@ -132,6 +134,7 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         public void run() {
             boolean playing = audioManager != null && audioManager.isMusicActive();
             if (clockBars != null) clockBars.setRunning(playing);
+            refreshNowPlaying(playing);
             clockHandler.postDelayed(this, 1_500L);
         }
     };
@@ -157,7 +160,6 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         super.onResume();
         speedometer.start();
         refreshFavorites();
-        refreshTileSubtitles();
         clockTick.run();
         audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
         audioTick.run();
@@ -238,7 +240,7 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
 
         LinearLayout.LayoutParams speedLp = landscape
                 ? new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.32f)
-                : new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 240));
+                : new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 360));
         body.addView(buildSpeedCard(), speedLp);
 
         LinearLayout right = new LinearLayout(this);
@@ -350,22 +352,29 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         }
         header.addView(clockBlock);
 
-        // Transport keys live in the free space beside the clock, and drop below it
-        // on screens too narrow to keep everything on one line.
-        boolean inlineTransport = landscape
-                && getResources().getConfiguration().screenWidthDp >= 780;
-        View transport = buildTransport();
-        if (inlineTransport) {
-            FrameLayout transportSlot = new FrameLayout(this);
-            transportSlot.addView(transport, new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                    Gravity.CENTER));
-            header.addView(transportSlot, new LinearLayout.LayoutParams(0,
-                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        } else {
-            View spacer = new View(this);
-            header.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
-        }
+        // The space the transport keys used to take now names what is on air: the track the
+        // player reports, the station of the radio, or the app that owns the sound.
+        nowPlayingBlock = new LinearLayout(this);
+        nowPlayingBlock.setOrientation(LinearLayout.VERTICAL);
+        nowPlayingBlock.setGravity(Gravity.CENTER_VERTICAL);
+        nowPlayingBlock.setPadding(Ui.dp(this, 20), 0, Ui.dp(this, 12), 0);
+        nowPlayingBlock.setVisibility(View.INVISIBLE);
+
+        TextView nowPlayingLabel = Ui.text(this, getString(R.string.now_playing),
+                landscape ? 13f : 11f, theme.withAlpha(0xCC), Ui.displayBold(this));
+        nowPlayingLabel.setLetterSpacing(0.2f);
+        nowPlayingBlock.addView(nowPlayingLabel);
+
+        nowPlayingText = Ui.text(this, "", landscape ? 30f : 22f, 0xFFFFFFFF, Ui.displayBold(this));
+        nowPlayingText.setSingleLine(true);
+        nowPlayingText.setEllipsize(TextUtils.TruncateAt.END);
+        nowPlayingText.setShadowLayer(Ui.dp(this, 8), 0f, Ui.dp(this, 2), 0xB3000000);
+        nowPlayingBlock.addView(nowPlayingText);
+
+        nowPlayingBlock.setClickable(true);
+        nowPlayingBlock.setOnClickListener(v -> onNowPlayingTap());
+        header.addView(nowPlayingBlock, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         // The mute and power-off keys are gone: this firmware crashes the launcher on the
         // system mute call and does not let apps power the unit off. In their place sits a
@@ -403,16 +412,6 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         column.setOrientation(LinearLayout.VERTICAL);
         column.addView(header, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        if (!inlineTransport) {
-            LinearLayout transportRow = new LinearLayout(this);
-            transportRow.setOrientation(LinearLayout.HORIZONTAL);
-            transportRow.setGravity(Gravity.CENTER);
-            transportRow.addView(transport);
-            LinearLayout.LayoutParams transportLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            transportLp.topMargin = Ui.dp(this, 2);
-            column.addView(transportRow, transportLp);
-        }
         headerZoneBox.addView(column, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.TOP));
@@ -440,31 +439,41 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         return strip;
     }
 
-    /** Back, play/pause and next: keys for whichever app owns the media session. */
+    /**
+     * Back, play/pause and next: keys for whichever app owns the media session. They sit under
+     * the speed readout and share its width, so each one is a wide target the driver can hit
+     * without aiming.
+     */
     private View buildTransport() {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
+        int height = Ui.dp(this, landscape ? 78 : 70);
 
         row.addView(mediaButton(R.drawable.ic_media_prev, R.string.media_previous,
-                MediaKeys.PREVIOUS, false, 0));
+                MediaKeys.PREVIOUS, false), transportParams(height, 0));
         row.addView(mediaButton(R.drawable.ic_media_pause, R.string.media_pause,
-                MediaKeys.PLAY_PAUSE, true, 8));
+                MediaKeys.PLAY_PAUSE, true), transportParams(height, 10));
         row.addView(mediaButton(R.drawable.ic_media_next, R.string.media_next,
-                MediaKeys.NEXT, false, 8));
+                MediaKeys.NEXT, false), transportParams(height, 10));
         return row;
     }
 
+    private LinearLayout.LayoutParams transportParams(int height, int leftMarginDp) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, height, 1f);
+        lp.leftMargin = Ui.dp(this, leftMarginDp);
+        return lp;
+    }
+
     private FrameLayout mediaButton(int iconRes, int descriptionRes, final int keyCode,
-                                    boolean primary, int leftMarginDp) {
-        int size = Ui.dp(this, primary ? 52 : 44);
+                                    boolean primary) {
         FrameLayout box = new FrameLayout(this);
         box.setBackground(primary
-                ? Ui.card(this, Ui.mix(theme.accent, 0xFFFFFFFF, 0.22f), Ui.darken(theme.accent, 0.12f),
+                ? Ui.card(this, Ui.mix(theme.accent, 0xFFFFFFFF, 0.24f), Ui.darken(theme.accent, 0.14f),
                 999f, 0xF2FFFFFF, 2f, theme.withAlpha(0x66))
                 : Ui.card(this, 0x22FFFFFF, 0x14FFFFFF, 999f, 0x7DFFFFFF, 2f, theme.withAlpha(0x40)));
-        ImageView icon = Ui.icon(this, iconRes, primary ? 26f : 22f, 0xFFFFFFFF);
-        int iconSize = Ui.dp(this, primary ? 26 : 22);
+        ImageView icon = Ui.icon(this, iconRes, primary ? 40f : 34f, 0xFFFFFFFF);
+        int iconSize = Ui.dp(this, primary ? 40 : 34);
         box.addView(icon, new FrameLayout.LayoutParams(iconSize, iconSize, Gravity.CENTER));
         box.setContentDescription(getString(descriptionRes));
         box.setClickable(true);
@@ -478,11 +487,60 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
             playPauseIcon = icon;
             playPauseButton = box;
         }
-
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(size, size);
-        lp.leftMargin = Ui.dp(this, leftMarginDp);
-        box.setLayoutParams(lp);
         return box;
+    }
+
+    // --------------------------------------------------------------- now playing
+
+    /**
+     * Names what is on air in the space the transport keys left free beside the clock: the track
+     * and the artist the player reports, or the station of the radio, and when neither can be
+     * read the app that owns the sound. The same reading lights the shortcut of that app.
+     */
+    private void refreshNowPlaying(boolean playing) {
+        NowPlaying.Snapshot snapshot = NowPlaying.current();
+        String packageName = playing && snapshot != null ? snapshot.packageName : null;
+        if (playing && packageName == null) packageName = packageOf(prefs.lastAudio());
+
+        if (nowPlayingText != null) {
+            String line = null;
+            if (playing && snapshot != null && !snapshot.isEmpty()) {
+                line = snapshot.line();
+            } else if (playing && packageName != null) {
+                line = LauncherActions.packageLabel(this, packageName);
+            }
+            boolean show = playing && !TextUtils.isEmpty(line);
+            nowPlayingText.setText(show ? line : "");
+            if (nowPlayingBlock != null) {
+                nowPlayingBlock.setVisibility(show ? View.VISIBLE : View.INVISIBLE);
+            }
+        }
+        highlightRunning(packageName);
+    }
+
+    /** Lit plate on the shortcut that is playing; every other key stays dark. */
+    private void highlightRunning(String packageName) {
+        boolean known = packageName != null && !packageName.isEmpty();
+        if (radioTile != null) {
+            radioTile.setRunning(known && packageName.equals(packageOf(prefs.radioTarget())));
+        }
+        if (musicTile != null) {
+            musicTile.setRunning(known && packageName.equals(packageOf(prefs.musicTarget())));
+        }
+        if (music2Tile != null) {
+            music2Tile.setRunning(known && packageName.equals(packageOf(prefs.musicTarget2())));
+        }
+    }
+
+    /** Track titles need notification access: the first tap asks for it, later ones open the app. */
+    private void onNowPlayingTap() {
+        if (!NowPlaying.hasAccess(this)) {
+            Toast.makeText(this, R.string.now_playing_hint, Toast.LENGTH_LONG).show();
+            NowPlaying.requestAccess(this);
+            return;
+        }
+        String target = prefs.lastAudio();
+        if (target != null) LauncherActions.launchComponent(this, target);
     }
 
     /** Flips the glyph after a press; the player itself stays the source of truth. */
@@ -548,40 +606,41 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         canLp.topMargin = Ui.dp(this, 2);
         canLp.bottomMargin = Ui.dp(this, 6);
         card.addView(canRow, canLp);
+
+        // Transport keys under the speed readout, where the hand falls without looking up.
+        LinearLayout.LayoutParams transportLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        transportLp.topMargin = Ui.dp(this, 8);
+        card.addView(buildTransport(), transportLp);
         return card;
     }
 
     private View buildTiles(boolean landscape, int cell) {
-        radioTile = makeTile(R.drawable.ic_radio, R.string.tile_radio, radioSubtitle(), true,
-                TILE_RADIO);
+        radioTile = makeTile(R.drawable.ic_radio, R.string.tile_radio, TILE_RADIO);
         radioTile.setOnClickListener(v -> openRadio());
         radioTile.setOnLongClickListener(v -> {
             chooseRadioApp();
             return true;
         });
 
-        musicTile = makeTile(R.drawable.ic_bluetooth, R.string.tile_music, musicSubtitle(), false,
-                TILE_BT);
+        musicTile = makeTile(R.drawable.ic_bluetooth, R.string.tile_music, TILE_BT);
         musicTile.setOnClickListener(v -> openMusic());
         musicTile.setOnLongClickListener(v -> {
             chooseMusicApp();
             return true;
         });
 
-        music2Tile = makeTile(R.drawable.ic_music, R.string.tile_music_2, music2Subtitle(), false,
-                TILE_MUSIC);
+        music2Tile = makeTile(R.drawable.ic_music, R.string.tile_music_2, TILE_MUSIC);
         music2Tile.setOnClickListener(v -> openMusic2());
         music2Tile.setOnLongClickListener(v -> {
             chooseMusic2App();
             return true;
         });
 
-        TileView phoneTile = makeTile(R.drawable.ic_phone, R.string.tile_phone,
-                getString(R.string.tile_phone_sub), false, TILE_PHONE);
+        TileView phoneTile = makeTile(R.drawable.ic_phone, R.string.tile_phone, TILE_PHONE);
         phoneTile.setOnClickListener(v -> LauncherActions.openDialer(this));
 
-        navTile = makeTile(R.drawable.ic_navigation, R.string.tile_nav, navSubtitle(), false,
-                theme.accent);
+        navTile = makeTile(R.drawable.ic_navigation, R.string.tile_nav, theme.accent);
         navTile.setOnClickListener(v -> openNavigation());
         navTile.setOnLongClickListener(v -> {
             chooseNavApp();
@@ -608,10 +667,9 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         return stack;
     }
 
-    private TileView makeTile(int iconRes, int titleRes, CharSequence subtitle, boolean primary,
-                              int accentColor) {
-        TileView tile = new TileView(this, theme, primary, accentColor);
-        tile.setData(iconRes, getString(titleRes), subtitle);
+    private TileView makeTile(int iconRes, int titleRes, int accentColor) {
+        TileView tile = new TileView(this, theme, accentColor);
+        tile.setData(iconRes, getString(titleRes));
         return tile;
     }
 
@@ -640,7 +698,7 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
 
-        TextView label = Ui.text(this, getString(R.string.favorites_title), 16f, 0xFFBCC6D6,
+        TextView label = Ui.text(this, getString(R.string.favorites_title), 24f, 0xFFDCE3EE,
                 Ui.displayBold(this));
         label.setLetterSpacing(0.18f);
         head.addView(label, new LinearLayout.LayoutParams(0,
@@ -896,9 +954,9 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         } catch (Exception e) {
             icon.setImageResource(R.drawable.ic_apps_grid);
         }
-        cell.addView(icon, new LinearLayout.LayoutParams(Ui.dp(this, 34), Ui.dp(this, 34)));
+        cell.addView(icon, new LinearLayout.LayoutParams(Ui.dp(this, 46), Ui.dp(this, 46)));
 
-        TextView label = Ui.text(this, LauncherActions.appLabel(this, flattened), 18f,
+        TextView label = Ui.text(this, LauncherActions.appLabel(this, flattened), 22f,
                 0xFFDCE3EE, Ui.medium(this));
         label.setSingleLine(true);
         label.setEllipsize(TextUtils.TruncateAt.END);
@@ -923,7 +981,7 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         cell.setOrientation(LinearLayout.VERTICAL);
         cell.setGravity(Gravity.CENTER_HORIZONTAL);
 
-        int boxSize = Ui.dp(this, 64);
+        int boxSize = Ui.dp(this, 78);
         FrameLayout box = new FrameLayout(this);
         box.setBackground(Ui.shape(theme.withAlpha(0x22), 16f, this, theme.withAlpha(0x66), 1.5f));
         ImageView icon = new ImageView(this);
@@ -933,10 +991,10 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         } catch (Exception e) {
             icon.setImageResource(R.drawable.ic_apps_grid);
         }
-        box.addView(icon, new FrameLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 40), Gravity.CENTER));
+        box.addView(icon, new FrameLayout.LayoutParams(Ui.dp(this, 54), Ui.dp(this, 54), Gravity.CENTER));
         cell.addView(box, new LinearLayout.LayoutParams(boxSize, boxSize));
 
-        TextView label = Ui.text(this, LauncherActions.appLabel(this, flattened), 14f,
+        TextView label = Ui.text(this, LauncherActions.appLabel(this, flattened), 17f,
                 0xFFAEB6C4, Ui.medium(this));
         label.setSingleLine(true);
         label.setEllipsize(TextUtils.TruncateAt.END);
@@ -965,9 +1023,9 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
             cell.setPadding(Ui.dp(this, 10), 0, Ui.dp(this, 10), 0);
             cell.setBackground(Ui.card(this, theme.withAlpha(0x1A), theme.withAlpha(0x0F), 14f,
                     theme.withAlpha(0x4D), theme.withAlpha(0x30)));
-            cell.addView(Ui.icon(this, R.drawable.ic_add, 22f, theme.accent),
-                    new LinearLayout.LayoutParams(Ui.dp(this, 22), Ui.dp(this, 22)));
-            TextView label = Ui.text(this, add, 17.5f, theme.withAlpha(0xE6), Ui.medium(this));
+            cell.addView(Ui.icon(this, R.drawable.ic_add, 26f, theme.accent),
+                    new LinearLayout.LayoutParams(Ui.dp(this, 26), Ui.dp(this, 26)));
+            TextView label = Ui.text(this, add, 22f, theme.withAlpha(0xE6), Ui.medium(this));
             LinearLayout.LayoutParams labelLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             labelLp.leftMargin = Ui.dp(this, 12);
@@ -982,14 +1040,14 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         cell.setOrientation(LinearLayout.VERTICAL);
         cell.setGravity(Gravity.CENTER_HORIZONTAL);
 
-        int boxSize = Ui.dp(this, 56);
+        int boxSize = Ui.dp(this, 66);
         FrameLayout box = new FrameLayout(this);
         box.setBackground(Ui.shape(theme.withAlpha(0x1A), 14f, this, theme.withAlpha(0x59), 1f));
-        box.addView(Ui.icon(this, R.drawable.ic_add, 24f, theme.accent),
-                new FrameLayout.LayoutParams(Ui.dp(this, 24), Ui.dp(this, 24), Gravity.CENTER));
+        box.addView(Ui.icon(this, R.drawable.ic_add, 30f, theme.accent),
+                new FrameLayout.LayoutParams(Ui.dp(this, 30), Ui.dp(this, 30), Gravity.CENTER));
         cell.addView(box, new LinearLayout.LayoutParams(boxSize, boxSize));
 
-        TextView label = Ui.text(this, add, 13.5f, theme.withAlpha(0xCC), Ui.medium(this));
+        TextView label = Ui.text(this, add, 16f, theme.withAlpha(0xCC), Ui.medium(this));
         label.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams labelLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -1012,8 +1070,9 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
     private void showFavoriteMenu(final String flattened) {
         final int index = prefs.favorites().indexOf(flattened);
         new AlertDialog.Builder(this)
-                .setTitle(LauncherActions.appLabel(this, flattened))
-                .setItems(new String[]{getString(R.string.replace_app), getString(R.string.remove_favorite)},
+                .setTitle(Ui.caps(LauncherActions.appLabel(this, flattened)))
+                .setItems(new String[]{Ui.caps(getString(R.string.replace_app)),
+                                Ui.caps(getString(R.string.remove_favorite))},
                         (dialog, which) -> {
                             if (which == 0) {
                                 AppPickerDialog.show(this, theme, getString(R.string.choose_app), component -> {
@@ -1035,41 +1094,6 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
 
     // ------------------------------------------------------------------ actions
 
-    private String radioSubtitle() {
-        String target = prefs.radioTarget();
-        if (target == null) return getString(R.string.tile_radio_sub);
-        String label = LauncherActions.appLabel(this, target);
-        return label.isEmpty() ? getString(R.string.tile_radio_sub) : label;
-    }
-
-    private String musicSubtitle() {
-        String target = prefs.musicTarget();
-        if (target == null) return getString(R.string.tile_music_sub);
-        String label = LauncherActions.appLabel(this, target);
-        return label.isEmpty() ? getString(R.string.tile_music_sub) : label;
-    }
-
-    private String music2Subtitle() {
-        String target = prefs.musicTarget2();
-        if (target == null) return getString(R.string.tile_music_2_sub);
-        String label = LauncherActions.appLabel(this, target);
-        return label.isEmpty() ? getString(R.string.tile_music_2_sub) : label;
-    }
-
-    private String navSubtitle() {
-        String target = prefs.navTarget();
-        if (target == null) return getString(R.string.tile_nav_sub);
-        String label = LauncherActions.appLabel(this, target);
-        return label.isEmpty() ? getString(R.string.tile_nav_sub) : label;
-    }
-
-    private void refreshTileSubtitles() {
-        if (radioTile != null) radioTile.setSubtitle(radioSubtitle());
-        if (musicTile != null) musicTile.setSubtitle(musicSubtitle());
-        if (music2Tile != null) music2Tile.setSubtitle(music2Subtitle());
-        if (navTile != null) navTile.setSubtitle(navSubtitle());
-    }
-
     private boolean isPlaying() {
         try {
             return audioManager != null && audioManager.isMusicActive();
@@ -1081,7 +1105,6 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
     private void openRadio() {
         if (LauncherActions.openRadio(this, prefs)) {
             prefs.setLastAudio(prefs.radioTarget());
-            radioTile.setSubtitle(radioSubtitle());
             return;
         }
         chooseRadioApp();
@@ -1091,7 +1114,6 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         AppPickerDialog.show(this, theme, getString(R.string.choose_radio), component -> {
             prefs.setRadioTarget(component.flattenToString());
             prefs.setLastAudio(component.flattenToString());
-            radioTile.setSubtitle(radioSubtitle());
         });
     }
 
@@ -1107,7 +1129,6 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         AppPickerDialog.show(this, theme, getString(R.string.choose_music), component -> {
             prefs.setMusicTarget(component.flattenToString());
             prefs.setLastAudio(component.flattenToString());
-            musicTile.setSubtitle(musicSubtitle());
             LauncherActions.launchComponent(this, component.flattenToString());
         });
     }
@@ -1125,14 +1146,12 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         AppPickerDialog.show(this, theme, getString(R.string.choose_music_2), component -> {
             prefs.setMusicTarget2(component.flattenToString());
             prefs.setLastAudio(component.flattenToString());
-            music2Tile.setSubtitle(music2Subtitle());
             LauncherActions.launchComponent(this, component.flattenToString());
         });
     }
 
     private void openNavigation() {
         if (LauncherActions.openNavigation(this, prefs)) {
-            navTile.setSubtitle(navSubtitle());
             return;
         }
         chooseNavApp();
@@ -1141,7 +1160,6 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
     private void chooseNavApp() {
         AppPickerDialog.show(this, theme, getString(R.string.choose_nav), component -> {
             prefs.setNavTarget(component.flattenToString());
-            navTile.setSubtitle(navSubtitle());
             LauncherActions.launchComponent(this, component.flattenToString());
         });
     }
