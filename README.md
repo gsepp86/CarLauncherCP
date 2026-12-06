@@ -37,21 +37,24 @@ essere letti mentre si guida.
   sessione media attiva di riprendere la traccia che stava suonando e, se nessuna risponde,
   riapre l'ultima app audio usata. Non interviene se qualcosa sta già suonando e non tocca la
   musica quando torni da un'altra app.
-- **Chiamate senza schermo intero** — l'autoradio apre il suo telefono a tutto schermo appena
-  una chiamata squilla, e lo stesso succede quando il vivavoce Bluetooth prende il microfono per
-  un vocale. Quell'app la apre il firmware, e nessun launcher può impedirglielo: quello che il
-  launcher può fare è mettere la chiamata in un **banner come fa Maps**, invece di lasciarla
-  occupare lo schermo. Con l'opzione **Chiamate senza schermo intero** attiva nel pannello del
-  tema (di serie è spenta) durante la chiamata compare una barra divisa in tre stanze: al centro
-  chi chiama con **Rispondi**, **Rifiuta** (o **Riaggancia**) e **Telefono**, a sinistra la
-  traccia che la chiamata ha messo in pausa (titolo e artista, come nell'intestazione), a destra
-  il segno animato della pausa. Le due stanze laterali pesano uguale, quindi i tasti restano
-  esattamente al centro dello schermo, e ognuna ha il suo spazio: nessuna riga scorre sotto
-  un'altra. La barra è disegnata sopra ogni finestra: sotto resta il launcher, oppure l'app che
-  stavi usando (navigatore compreso, che non viene mai tirato via). Quando a essere coperto è il
-  launcher, lui torna davanti alla schermata del telefono; quando stavi in un'altra app non viene
-  cambiata nessuna app, c'è solo il banner. Se l'autoradio mette il titolo della traccia dove
-  andrebbe il nome di chi chiama, il launcher lo riconosce e non lo spaccia per un contatto.
+- **Schermata di chiamata** — l'autoradio apre il suo telefono a tutto schermo appena una
+  chiamata squilla, e lo stesso succede quando il vivavoce Bluetooth prende il microfono per un
+  vocale. Quell'app la apre il firmware, e nessun launcher può impedirglielo: quello che il
+  launcher può fare è metterci sopra una **schermata di chiamata propria**, a tutto schermo, con
+  quello che serve alla guida. Con l'opzione **Schermata di chiamata** attiva nel pannello del
+  tema (di serie è spenta) durante una chiamata vedi al centro il **nome del contatto o il
+  numero**, lo stato (**Chiamata in arrivo** / **Chiamata in corso**) e i tasti: **Rispondi** e
+  **Rifiuta** mentre squilla, poi **Telefono**, **Vivavoce** e il tasto grande rosso **Chiudi e
+  torna alla musica**. Sul lato c'è la scheda della traccia che la chiamata ha messo in pausa:
+  titolo e artista come nell'intestazione, con il segno animato della pausa e la scritta
+  **Chiamata in corso**. Il tasto rosso chiude la chiamata e riapre l'ultima app audio, così non
+  torni sulla schermata del telefono dell'autoradio. **Telefono** mette da parte la nostra
+  schermata e apre il telefono dell'unità (tastierino e rubriche restano raggiungibili) finché
+  la chiamata non finisce. Il vivavoce è l'interruttore dell'unità: se il firmware lo rifiuta
+  compare un avviso e restano i comandi dell'autoradio. Se l'autoradio segnala il **tuo stesso
+  numero** come chiamante (succede registrando vocali o note audio) il numero non viene
+  mostrato: al suo posto compare solo **Chiamata**, senza cifre senza senso. Allo stesso modo un
+  titolo di traccia infilato al posto del nome non viene spacciato per un contatto.
   I tasti provano nell'ordine le azioni della notifica di chiamata dell'autoradio (le stesse del
   tendina), l'API di telefonia e infine il tasto dell'auricolare; niente numeri inventati.
   Servono **visualizza sopra le altre app** e **accesso alle notifiche** (il launcher apre da
@@ -125,7 +128,7 @@ senza passare dal pannello delle impostazioni.
 
 ## Installazione
 
-1. Scarica `CarLauncherCP-1.15.0.apk` dalla sezione **Releases**.
+1. Scarica `CarLauncherCP-1.16.0.apk` dalla sezione **Releases**.
 2. Copiala sul dispositivo (chiavetta USB, ADB, ecc.) e installala, abilitando
    l'installazione da origini sconosciute se richiesto.
 3. Al primo avvio concede il permesso **Posizione** (serve solo per la velocità GPS).
@@ -179,7 +182,7 @@ app/src/main/java/com/carlaunchercp/
   MediaSessions.java     lettura del titolo e dell'artista dalla sessione media attiva
   LauncherApp.java       avvio: chiede una volta l'accesso alle notifiche
   ThemePanel.java        pannello tema, lingua, chiamate e app collegate
-  CallWatch.java         banner di chiamata come su Maps, sopra ogni finestra
+  CallWatch.java         schermata di chiamata a tutto schermo, sopra ogni finestra
   CallWatchService.java   legge le notifiche di chiamata dell'autoradio
   PausedAudioView.java   segno animato dell'audio in pausa, ai lati del banner
   AppPickerDialog.java   elenco app con ricerca (scelta app dei tasti)
