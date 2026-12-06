@@ -1,0 +1,42 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: 8.7
+      - name: Compila APK
+        run: gradle assembleRelease --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CarLauncherCP-apk
+          path: app/build/outputs/apk/release/*.apk
+
+      # L'APK viene allegato alla release che porta il numero di versione dell'app
+      # (versione 1.12.0 -> tag v1.12.0), se quella release esiste gia'.
+      - name: Allega l'APK alla release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(sed -n "s/.*versionName '\(.*\)'.*/\1/p" app/build.gradle | head -1)
+          echo "Versione app: $V"
+          if gh release view "v$V" >/dev/null 2>&1; then
+            cp app/build/outputs/apk/release/app-release.apk "CarLauncherCP-$V.apk"
+            gh release upload "v$V" "CarLauncherCP-$V.apk" --clobber
+          else
+            echo "Release v$V non ancora creata: l'APK resta negli artifact"
+          fi

@@ -21,12 +21,20 @@ android {
     }
 
     signingConfigs {
-        if (keystorePropsFile.exists()) {
-            release {
+        // Chiave del progetto, la stessa in locale e in CI: gli aggiornamenti si installano
+        // sopra la versione precedente senza disinstallare. Con keystore.properties si usa la
+        // chiave personale indicata lì.
+        release {
+            if (keystorePropsFile.exists()) {
                 storeFile rootProject.file(keystoreProps['storeFile'])
                 storePassword keystoreProps['storePassword']
                 keyAlias keystoreProps['keyAlias']
                 keyPassword keystoreProps['keyPassword']
+            } else {
+                storeFile rootProject.file('app/carlaunchercp.jks')
+                storePassword 'carlaunchercp'
+                keyAlias 'carlaunchercp'
+                keyPassword 'carlaunchercp'
             }
         }
     }
@@ -34,11 +42,7 @@ android {
     buildTypes {
         release {
             minifyEnabled false
-            if (keystorePropsFile.exists()) {
-                signingConfig signingConfigs.release
-            } else {
-                signingConfig signingConfigs.debug
-            }
+            signingConfig signingConfigs.release
         }
     }
 
