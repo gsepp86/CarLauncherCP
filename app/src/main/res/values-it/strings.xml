@@ -78,7 +78,7 @@
     <string name="resume_off">NO</string>
     <string name="resume_hint">Se attivo, all\'avvio il launcher riprende la traccia che stava suonando, oppure riapre l\'ultima app audio, invece di restare muto.</string>
     <string name="call_title">Chiamate senza schermo intero</string>
-    <string name="call_hint">Se attivo, il launcher resta davanti alla chiamata con una scheda: Rispondi, Rifiuta, Telefono. Servono «sopra le altre app» e «accesso alle notifiche».</string>
+    <string name="call_hint">Se attivo, la chiamata resta in un banner in alto come su Maps: Rispondi, Rifiuta/Riaggancia e Telefono, con il launcher o l\'app che stavi usando sotto. Servono «sopra le altre app» e «accesso alle notifiche»; al primo uso chiede anche i permessi Telefono.</string>
     <string name="call_unknown">Chiamata</string>
     <string name="call_incoming">Chiamata in arrivo</string>
     <string name="call_active">Chiamata in corso</string>

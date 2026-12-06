@@ -12,9 +12,10 @@ import java.util.Locale;
  * Reads the notifications the unit's phone app posts for a call, so {@link CallWatch} knows who
  * is calling and can press the same answer and refuse keys the notification shade offers.
  *
- * <p>This is the only reliable way to follow calls on these units: a radio with a Bluetooth
- * hands-free link has no local call state at all, and the notification already carries the
- * actions the firmware itself supports.
+ * <p>A radio with a Bluetooth hands-free link has no local call state at all, and the
+ * notification already carries the actions the firmware itself supports. Calls the unit keeps
+ * out of the shade are picked up by {@link CallWatch} from the telephony state and the audio
+ * mode instead.
  */
 public class CallWatchService extends NotificationListenerService {
 
@@ -47,9 +48,7 @@ public class CallWatchService extends NotificationListenerService {
                 }
             }
         }
-        // One key alone is enough to stay useful: the other one is still on the phone screen.
-        if (answer == null && decline == null) return;
-
+        // No keys at all is fine: the banner falls back to the telecom API and the headset key.
         callKey = sbn.getKey();
         CallWatch.onCall(this, new CallWatch.Call(caller, answer, decline,
                 notification.contentIntent));

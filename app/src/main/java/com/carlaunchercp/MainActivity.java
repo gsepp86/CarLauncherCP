@@ -86,6 +86,7 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
     private boolean permissionMissing = false;
     private boolean startupChecked = false;
     private boolean resumed = false;
+    private boolean phoneAccessAsked = false;
 
     private final Handler clockHandler = new Handler(Looper.getMainLooper());
     private final Runnable clockTick = new Runnable() {
@@ -172,6 +173,8 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         canBus.start();
         // Re-checks the setting and its permissions: the driver may have just granted them.
         if (callWatch != null) callWatch.start();
+        CallWatch.launcherShown();
+        askPhoneAccess();
         applyImmersive();
         resumed = true;
         // Once per launch, not on every resume: coming back from an app must not start music.
@@ -222,6 +225,26 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
                 | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
                 | View.SYSTEM_UI_FLAG_FULLSCREEN
                 | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+    }
+
+    /**
+     * The call banner can answer and hang up through the unit's own notification, but for the
+     * calls it never announces it needs the phone state. Asked once per launch, right after the
+     * option has been turned on, and never again if the driver says no.
+     */
+    private void askPhoneAccess() {
+        if (phoneAccessAsked || !prefs.callWatch()) return;
+        phoneAccessAsked = true;
+        try {
+            if (checkSelfPermission(Manifest.permission.READ_PHONE_STATE)
+                    == PackageManager.PERMISSION_GRANTED) {
+                return;
+            }
+            requestPermissions(new String[]{Manifest.permission.READ_PHONE_STATE,
+                    Manifest.permission.ANSWER_PHONE_CALLS}, 42);
+        } catch (Exception ignored) {
+            // Firmware without telephony: the notification path still feeds the banner.
+        }
     }
 
     // ------------------------------------------------------------------ layout
