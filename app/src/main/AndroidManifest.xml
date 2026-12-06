@@ -13,6 +13,7 @@
         android:required="false" />
 
     <application
+        android:name=".LauncherApp"
         android:allowBackup="true"
         android:hardwareAccelerated="true"
         android:icon="@mipmap/ic_launcher"
