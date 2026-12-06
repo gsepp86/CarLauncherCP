@@ -45,8 +45,15 @@ public final class NowPlaying {
     }
 
     private static volatile Snapshot current;
+    /** Application context the listener hands over, used to read the media sessions. */
+    private static volatile Context appContext;
 
     private NowPlaying() {
+    }
+
+    /** Called by {@link NowPlayingService} once the permission is in place. */
+    static void attach(Context context) {
+        if (context != null) appContext = context.getApplicationContext();
     }
 
     /** Keeps a media notification posted by another app; anything else is ignored. */
@@ -73,9 +80,16 @@ public final class NowPlaying {
         if (snapshot != null && snapshot.packageName.equals(packageName)) current = null;
     }
 
-    /** Last media notification seen, or null when nothing is playing. */
+    /**
+     * Last media notification seen, or, when there is none, what the active media session says.
+     * The session is what carries the title of the players (and of the FM radio) whose
+     * notification only names the app.
+     */
     public static Snapshot current() {
-        return current;
+        Snapshot snapshot = current;
+        if (snapshot != null) return snapshot;
+        Context context = appContext;
+        return context == null ? null : MediaSessions.read(context);
     }
 
     private static boolean isMedia(Notification notification) {

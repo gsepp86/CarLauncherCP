@@ -13,6 +13,8 @@ public class NowPlayingService extends NotificationListenerService {
     @Override
     public void onListenerConnected() {
         super.onListenerConnected();
+        // lets the header read the media session when the notification prints only the app name
+        NowPlaying.attach(this);
         try {
             StatusBarNotification[] active = getActiveNotifications();
             if (active == null) return;

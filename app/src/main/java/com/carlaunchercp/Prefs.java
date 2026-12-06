@@ -23,6 +23,7 @@ public final class Prefs {
     private static final String K_GPS_ASKED = "gps_permission_asked";
     private static final String K_RESUME_MEDIA = "resume_media";
     private static final String K_LAST_AUDIO = "last_audio_app";
+    private static final String K_NOTIF_ASKED = "notif_access_asked";
 
     private final SharedPreferences sp;
 
@@ -95,6 +96,15 @@ public final class Prefs {
 
     public void setLastAudio(String flattened) {
         if (flattened != null) sp.edit().putString(K_LAST_AUDIO, flattened).apply();
+    }
+
+    /** True once the first-run dialog for the notification access has been shown. */
+    public boolean notifPrompted() {
+        return sp.getBoolean(K_NOTIF_ASKED, false);
+    }
+
+    public void setNotifPrompted(boolean value) {
+        sp.edit().putBoolean(K_NOTIF_ASKED, value).apply();
     }
 
     public String navTarget() {
