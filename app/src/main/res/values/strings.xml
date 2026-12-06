@@ -77,6 +77,18 @@
     <string name="resume_on">ON</string>
     <string name="resume_off">OFF</string>
     <string name="resume_hint">When on, the launcher resumes the track that was playing, or reopens the last audio app, without staying silent at boot.</string>
+    <string name="call_title">Calls without full screen</string>
+    <string name="call_hint">When on, the launcher stays in front of the call with a small card: Answer, Refuse, Phone. Needs \"display over other apps\" and \"access notifications\".</string>
+    <string name="call_unknown">Call</string>
+    <string name="call_incoming">Incoming call</string>
+    <string name="call_active">Call in progress</string>
+    <string name="call_answer">Answer</string>
+    <string name="call_decline">Refuse</string>
+    <string name="call_end">Hang up</string>
+    <string name="call_open">Phone</string>
+    <string name="call_failed">The unit refused the key: use its own button.</string>
+    <string name="call_need_overlay">Allow \"display over other apps\" so the launcher can stay in front of the call screen.</string>
+    <string name="call_need_notifications">Allow \"access notifications\" so the launcher can see the call and offer Answer and Refuse.</string>
     <string name="language_italian">Italiano</string>
     <string name="language_english">English</string>
 

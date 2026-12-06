@@ -24,6 +24,7 @@ public final class Prefs {
     private static final String K_RESUME_MEDIA = "resume_media";
     private static final String K_LAST_AUDIO = "last_audio_app";
     private static final String K_NOTIF_ASKED = "notif_access_asked";
+    private static final String K_CALL_WATCH = "call_watch";
 
     private final SharedPreferences sp;
 
@@ -105,6 +106,15 @@ public final class Prefs {
 
     public void setNotifPrompted(boolean value) {
         sp.edit().putBoolean(K_NOTIF_ASKED, value).apply();
+    }
+
+    /** Calls in a card instead of the unit's full-screen phone screen. Off unless asked for. */
+    public boolean callWatch() {
+        return sp.getBoolean(K_CALL_WATCH, false);
+    }
+
+    public void setCallWatch(boolean value) {
+        sp.edit().putBoolean(K_CALL_WATCH, value).apply();
     }
 
     public String navTarget() {

@@ -37,6 +37,19 @@ essere letti mentre si guida.
   sessione media attiva di riprendere la traccia che stava suonando e, se nessuna risponde,
   riapre l'ultima app audio usata. Non interviene se qualcosa sta già suonando e non tocca la
   musica quando torni da un'altra app.
+- **Chiamate senza schermo intero** — l'autoradio apre il suo telefono a tutto schermo appena
+  una chiamata squilla, e lo stesso succede quando il vivavoce Bluetooth prende il microfono per
+  un vocale. Quell'app la apre il firmware, e nessun launcher può impedirglielo: quello che il
+  launcher può fare è **tornare davanti** e tenere i comandi a portata di mano. Con l'opzione
+  **Chiamate senza schermo intero** attiva nel pannello del tema (di serie è spenta) il launcher
+  risale sopra la schermata del telefono e in alto resta una **scheda piccola** con chi chiama,
+  **Rispondi**, **Rifiuta** (o **Riaggancia**) e **Telefono**. I tasti mandano le stesse azioni
+  della notifica di chiamata dell'autoradio, quindi è la sua app telefonica a rispondere e a
+  chiudere: nessun permesso telefonico e niente numeri inventati. Servono due interruttori di
+  sistema, che il launcher apre da solo quando attivi l'opzione: **visualizza sopra le altre
+  app** e **accesso alle notifiche**. Se l'autoradio non manda una notifica di chiamata la
+  scheda compare lo stesso quando il modo audio passa a "chiamata", ma senza i tasti
+  Rispondi/Rifiuta; un vocale registrato via Bluetooth usa un altro modo audio e non la accende.
 - **Radio FM** — apre l'app radio del tuo autoradio: viene cercata automaticamente fra i
   pacchetti più diffusi, altrimenti la scegli tu e la scelta viene ricordata.
 - **Musica BT** — apre la musica in streaming dal Bluetooth (app di sistema o quella che
@@ -104,7 +117,7 @@ senza passare dal pannello delle impostazioni.
 
 ## Installazione
 
-1. Scarica `CarLauncherCP-1.12.0.apk` dalla sezione **Releases**.
+1. Scarica `CarLauncherCP-1.13.0.apk` dalla sezione **Releases**.
 2. Copiala sul dispositivo (chiavetta USB, ADB, ecc.) e installala, abilitando
    l'installazione da origini sconosciute se richiesto.
 3. Al primo avvio concede il permesso **Posizione** (serve solo per la velocità GPS).
@@ -157,7 +170,9 @@ app/src/main/java/com/carlaunchercp/
   NowPlayingService.java listener delle notifiche multimediali
   MediaSessions.java     lettura del titolo e dell'artista dalla sessione media attiva
   LauncherApp.java       avvio: chiede una volta l'accesso alle notifiche
-  ThemePanel.java        pannello tema, lingua e app collegate
+  ThemePanel.java        pannello tema, lingua, chiamate e app collegate
+  CallWatch.java         scheda di chiamata sopra lo schermo e launcher davanti
+  CallWatchService.java  legge le notifiche di chiamata dell'autoradio
   AppPickerDialog.java   elenco app con ricerca (scelta app dei tasti)
   AllAppsDialog.java     griglia "Tutte le app" a due colonne a tutto schermo
   LauncherActions.java   intent per radio, musica, telefono, navigazione

@@ -3,6 +3,9 @@ package com.carlaunchercp;
 import android.app.Activity;
 import android.app.Dialog;
 import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
+import android.provider.Settings;
 import android.util.DisplayMetrics;
 import android.view.Gravity;
 import android.view.View;
@@ -13,6 +16,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 /** Settings sheet: colour swatches, language and the apps bound to the tiles. */
 public final class ThemePanel {
@@ -155,6 +159,43 @@ public final class ThemePanel {
 
         root.addView(divider(activity));
 
+        // Calls: the unit throws its phone screen over everything. With this on the launcher
+        // comes back in front and a small card above every window keeps the keys at hand.
+        LinearLayout callRow = new LinearLayout(activity);
+        callRow.setOrientation(LinearLayout.HORIZONTAL);
+        callRow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView callTitle = Ui.text(activity, activity.getString(R.string.call_title), 18f,
+                0xFFE6EBF4, Ui.medium(activity));
+        callRow.addView(callTitle, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        final TextView callOn = pill(activity, current,
+                activity.getString(R.string.resume_on), prefs.callWatch(), null);
+        final TextView callOff = pill(activity, current,
+                activity.getString(R.string.resume_off), !prefs.callWatch(), null);
+        callOn.setOnClickListener(v -> {
+            prefs.setCallWatch(true);
+            stylePill(callOn, current, true);
+            stylePill(callOff, current, false);
+            requestCallAccess(activity);
+        });
+        callOff.setOnClickListener(v -> {
+            prefs.setCallWatch(false);
+            stylePill(callOn, current, false);
+            stylePill(callOff, current, true);
+        });
+        callRow.addView(callOn);
+        LinearLayout.LayoutParams callOffLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        callOffLp.leftMargin = Ui.dp(activity, 8);
+        callRow.addView(callOff, callOffLp);
+        root.addView(callRow);
+
+        TextView callHint = Ui.text(activity, activity.getString(R.string.call_hint),
+                13.5f, 0xFF7C8492, Ui.medium(activity));
+        root.addView(callHint);
+
+        root.addView(divider(activity));
+
         TextView section = Ui.text(activity, activity.getString(R.string.apps_section), 14f,
                 0xFF8B94A2, Ui.displayBold(activity));
         section.setLetterSpacing(0.2f);
@@ -232,6 +273,27 @@ public final class ThemePanel {
             window.setGravity(Gravity.CENTER);
             window.setLayout(Math.min((int) (metrics.widthPixels * 0.94f), Ui.dp(activity, 660)),
                     Math.min((int) (metrics.heightPixels * 0.94f), Ui.dp(activity, 600)));
+        }
+    }
+
+    /** The two switches the unit keeps in its own settings; both feed the floating call card. */
+    private static void requestCallAccess(Activity activity) {
+        try {
+            if (!Settings.canDrawOverlays(activity)) {
+                Toast.makeText(activity, R.string.call_need_overlay, Toast.LENGTH_LONG).show();
+                activity.startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:" + activity.getPackageName())));
+                return;
+            }
+        } catch (Exception ignored) {
+            // Firmware without that screen: the card simply will not float above the dialer.
+        }
+        if (!CallWatch.seesNotifications(activity)) {
+            Toast.makeText(activity, R.string.call_need_notifications, Toast.LENGTH_LONG).show();
+            try {
+                activity.startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
+            } catch (Exception ignored) {
+            }
         }
     }
 

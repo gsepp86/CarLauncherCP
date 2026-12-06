@@ -79,6 +79,7 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
     private static final String EXTRA_VOLUME_STREAM_TYPE = "android.media.EXTRA_VOLUME_STREAM_TYPE";
     private GridLayout canRow;
     private CanBusReader canBus;
+    private CallWatch callWatch;
 
     private float maxSpeed = 0f;
     private boolean hasFix = false;
@@ -153,6 +154,8 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         buildUi();
         speedometer = new Speedometer(this, this, prefs);
         canBus = new CanBusReader(this, this);
+        callWatch = new CallWatch(this, theme);
+        callWatch.start();
     }
 
     @Override
@@ -167,6 +170,8 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         refreshVolume();
         volumeTick.run();
         canBus.start();
+        // Re-checks the setting and its permissions: the driver may have just granted them.
+        if (callWatch != null) callWatch.start();
         applyImmersive();
         resumed = true;
         // Once per launch, not on every resume: coming back from an app must not start music.
@@ -189,6 +194,13 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         if (clockBars != null) clockBars.setRunning(false);
         unregisterVolumeObserver();
         canBus.stop();
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        // The floating call card is anchored to this activity's windows.
+        if (callWatch != null) callWatch.stop();
     }
 
     @Override
