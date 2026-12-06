@@ -68,10 +68,14 @@ essere letti mentre si guida.
   l'intestazione; la stessa animazione chiude l'interfaccia in basso, in una striscia
   sottile a filo schermo, così il corpo centrale ha più spazio.
 - **Brano in riproduzione** — accanto a ora e data compare quello che sta suonando: il titolo
-  e l'artista della traccia, oppure la stazione della radio; se il player non espone niente,
-  il nome dell'app audio in ascolto. Per leggere i titoli serve l'**accesso alle notifiche**:
-  il primo tocco sulla scritta apre la schermata di sistema dove attivarlo, poi basta. Senza
-  quel permesso la riga mostra il nome dell'app che suona.
+  e l'artista della traccia, oppure la stazione della radio. Il launcher legge la **sessione
+  media** dell'app in ascolto, che porta il titolo anche quando la sua notifica scrive solo il
+  nome dell'app (capita alla radio FM e a diversi player), e usa la notifica come ripiego per i
+  player vecchi. Al primo avvio una finestra chiede l'**accesso alle notifiche**, l'unico
+  permesso che Android concede per leggere quello che suona: si apre la schermata di sistema e
+  basta attivare l'interruttore di «Car Launcher CP». Più tardi si può riaprire toccando la
+  scritta. Senza quel permesso, o se un'app non espone né sessione né titolo, la riga mostra il
+  nome dell'app in ascolto.
 - **Tutte le app** — il tasto in alto a destra apre una griglia a due colonne che occupa
   quasi tutto lo schermo: celle grandi, icona e nome leggibili, ricerca con filtro anche
   sulle lettere accentate. Tocco sull'icona = app a tutto schermo.
@@ -100,7 +104,7 @@ senza passare dal pannello delle impostazioni.
 
 ## Installazione
 
-1. Scarica `CarLauncherCP-1.11.0.apk` dalla sezione **Releases**.
+1. Scarica `CarLauncherCP-1.12.0.apk` dalla sezione **Releases**.
 2. Copiala sul dispositivo (chiavetta USB, ADB, ecc.) e installala, abilitando
    l'installazione da origini sconosciute se richiesto.
 3. Al primo avvio concede il permesso **Posizione** (serve solo per la velocità GPS).
@@ -149,8 +153,10 @@ app/src/main/java/com/carlaunchercp/
   EqualizerBarsView.java barre animate accanto a orologio e data
   SmokeView.java         linee sottili animate dietro l'orologio e in basso
   MediaKeys.java         pausa e cambio traccia per l'app che sta suonando
-  NowPlaying.java        titolo della traccia o stazione, letto dalle notifiche
+  NowPlaying.java        titolo della traccia o stazione, letto dalla sessione e dalle notifiche
   NowPlayingService.java listener delle notifiche multimediali
+  MediaSessions.java     lettura del titolo e dell'artista dalla sessione media attiva
+  LauncherApp.java       avvio: chiede una volta l'accesso alle notifiche
   ThemePanel.java        pannello tema, lingua e app collegate
   AppPickerDialog.java   elenco app con ricerca (scelta app dei tasti)
   AllAppsDialog.java     griglia "Tutte le app" a due colonne a tutto schermo
