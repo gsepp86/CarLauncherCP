@@ -78,7 +78,7 @@
     <string name="resume_off">NO</string>
     <string name="resume_hint">Se attivo, all\'avvio il launcher riprende la traccia che stava suonando, oppure riapre l\'ultima app audio, invece di restare muto.</string>
     <string name="call_title">Chiamate senza schermo intero</string>
-    <string name="call_hint">Se attivo, la chiamata resta in un banner in alto come su Maps: Rispondi, Rifiuta/Riaggancia e Telefono, con il launcher o l\'app che stavi usando sotto. Servono «sopra le altre app» e «accesso alle notifiche»; al primo uso chiede anche i permessi Telefono.</string>
+    <string name="call_hint">Se attivo, la chiamata resta in un banner come su Maps: al centro Rispondi, Rifiuta/Riaggancia e Telefono, ai lati la traccia in pausa con la sua animazione, sotto il launcher o l\'app che stavi usando. Servono «sopra le altre app» e «accesso alle notifiche»; al primo uso chiede anche i permessi Telefono.</string>
     <string name="call_unknown">Chiamata</string>
     <string name="call_incoming">Chiamata in arrivo</string>
     <string name="call_active">Chiamata in corso</string>
@@ -86,6 +86,7 @@
     <string name="call_decline">Rifiuta</string>
     <string name="call_end">Riaggancia</string>
     <string name="call_open">Telefono</string>
+    <string name="call_audio_paused">Audio in pausa</string>
     <string name="call_failed">L\'autoradio ha rifiutato il comando: usa il suo tasto.</string>
     <string name="call_need_overlay">Concedi «visualizza sopra le altre app» così il launcher può restare davanti alla schermata di chiamata.</string>
     <string name="call_need_notifications">Concedi «accesso alle notifiche» così il launcher vede la chiamata e ti offre Rispondi e Rifiuta.</string>

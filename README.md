@@ -40,13 +40,18 @@ essere letti mentre si guida.
 - **Chiamate senza schermo intero** — l'autoradio apre il suo telefono a tutto schermo appena
   una chiamata squilla, e lo stesso succede quando il vivavoce Bluetooth prende il microfono per
   un vocale. Quell'app la apre il firmware, e nessun launcher può impedirglielo: quello che il
-  launcher può fare è mettere la chiamata in un **banner in alto, come fa Maps**, invece di
-  lasciarla occupare lo schermo. Con l'opzione **Chiamate senza schermo intero** attiva nel
-  pannello del tema (di serie è spenta) durante la chiamata compare una striscia in alto con chi
-  chiama, **Rispondi**, **Rifiuta** (o **Riaggancia**) e **Telefono**, disegnata sopra ogni
-  finestra: sotto resta il launcher, oppure l'app che stavi usando (navigatore compreso, che non
-  viene mai tirato via). Quando a essere coperto è il launcher, lui torna davanti alla schermata
-  del telefono; quando stavi in un'altra app non viene cambiata nessuna app, c'è solo il banner.
+  launcher può fare è mettere la chiamata in un **banner come fa Maps**, invece di lasciarla
+  occupare lo schermo. Con l'opzione **Chiamate senza schermo intero** attiva nel pannello del
+  tema (di serie è spenta) durante la chiamata compare una barra divisa in tre stanze: al centro
+  chi chiama con **Rispondi**, **Rifiuta** (o **Riaggancia**) e **Telefono**, a sinistra la
+  traccia che la chiamata ha messo in pausa (titolo e artista, come nell'intestazione), a destra
+  il segno animato della pausa. Le due stanze laterali pesano uguale, quindi i tasti restano
+  esattamente al centro dello schermo, e ognuna ha il suo spazio: nessuna riga scorre sotto
+  un'altra. La barra è disegnata sopra ogni finestra: sotto resta il launcher, oppure l'app che
+  stavi usando (navigatore compreso, che non viene mai tirato via). Quando a essere coperto è il
+  launcher, lui torna davanti alla schermata del telefono; quando stavi in un'altra app non viene
+  cambiata nessuna app, c'è solo il banner. Se l'autoradio mette il titolo della traccia dove
+  andrebbe il nome di chi chiama, il launcher lo riconosce e non lo spaccia per un contatto.
   I tasti provano nell'ordine le azioni della notifica di chiamata dell'autoradio (le stesse del
   tendina), l'API di telefonia e infine il tasto dell'auricolare; niente numeri inventati.
   Servono **visualizza sopra le altre app** e **accesso alle notifiche** (il launcher apre da
@@ -120,7 +125,7 @@ senza passare dal pannello delle impostazioni.
 
 ## Installazione
 
-1. Scarica `CarLauncherCP-1.14.0.apk` dalla sezione **Releases**.
+1. Scarica `CarLauncherCP-1.15.0.apk` dalla sezione **Releases**.
 2. Copiala sul dispositivo (chiavetta USB, ADB, ecc.) e installala, abilitando
    l'installazione da origini sconosciute se richiesto.
 3. Al primo avvio concede il permesso **Posizione** (serve solo per la velocità GPS).
@@ -175,7 +180,8 @@ app/src/main/java/com/carlaunchercp/
   LauncherApp.java       avvio: chiede una volta l'accesso alle notifiche
   ThemePanel.java        pannello tema, lingua, chiamate e app collegate
   CallWatch.java         banner di chiamata come su Maps, sopra ogni finestra
-  CallWatchService.java  legge le notifiche di chiamata dell'autoradio
+  CallWatchService.java   legge le notifiche di chiamata dell'autoradio
+  PausedAudioView.java   segno animato dell'audio in pausa, ai lati del banner
   AppPickerDialog.java   elenco app con ricerca (scelta app dei tasti)
   AllAppsDialog.java     griglia "Tutte le app" a due colonne a tutto schermo
   LauncherActions.java   intent per radio, musica, telefono, navigazione

@@ -44,6 +44,11 @@ import android.widget.Toast;
  * answering. Three signals decide when a call is on: the call notification, the telephony
  * state and the audio mode ({@code MODE_IN_CALL}); a voice note recorded over Bluetooth uses
  * {@code MODE_IN_COMMUNICATION}, so it never lights the banner up.
+ *
+ * <p>The banner is split in three rooms: the track the call has put on hold on the left, the
+ * call and its keys in the middle, the paused sign on the right. The two sides carry the same
+ * weight, so the call keys stay in the centre of the screen, and each room is measured on its
+ * own, so no line can run under another.
  */
 public final class CallWatch {
 
@@ -77,6 +82,8 @@ public final class CallWatch {
     private TextView statusView;
     private TextView answerView;
     private TextView declineView;
+    private TextView trackTitleView;
+    private TextView trackDetailView;
 
     private PendingIntent answerIntent;
     private PendingIntent declineIntent;
@@ -166,7 +173,9 @@ public final class CallWatch {
         answerIntent = call.answer;
         declineIntent = call.decline;
         openIntent = call.open;
-        if (!TextUtils.isEmpty(call.caller)) caller = call.caller;
+        // Some units post a single notification whose title is the track: a media line is not
+        // the caller, so it never replaces the name or number we already have.
+        if (!TextUtils.isEmpty(call.caller) && !isTrackTitle(call.caller)) caller = call.caller;
         refresh();
     }
 
@@ -314,6 +323,7 @@ public final class CallWatch {
         declineView.setVisibility(canHangUp() ? View.VISIBLE : View.GONE);
         declineView.setText(activity.getString(ring
                 ? R.string.call_decline : R.string.call_end));
+        updateAudio();
         showing = true;
 
         if (!restoreScheduled && SystemClock.elapsedRealtime() - lastVisibleAt <= VISIBLE_MS) {
@@ -334,56 +344,56 @@ public final class CallWatch {
         }
     }
 
-    /** Slim strip along the top edge: who is calling, answer, hang up, back to the phone. */
+    /**
+     * Three rooms in a row: the held track on the left, the call in the middle, the paused sign
+     * on the right. The two outer rooms weigh the same, so the call keys stay exactly in the
+     * middle of the screen; on a screen too narrow for the three the call takes the first row
+     * and the track the second, rather than squeezing both sides into clipped strips.
+     */
     private void buildBanner() {
         try {
             windows = (WindowManager) activity.getSystemService(Context.WINDOW_SERVICE);
             if (windows == null) return;
 
+            int width = Math.min(activity.getResources().getDisplayMetrics().widthPixels
+                    - Ui.dp(activity, 16), Ui.dp(activity, 1040));
+            // The three rooms need about 840 dp: below that the call takes the first row and the
+            // held track the second, so no side room is squeezed into a clipped strip.
+            boolean wide = width >= Ui.dp(activity, 840);
+
             LinearLayout row = new LinearLayout(activity);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(Ui.dp(activity, 14), Ui.dp(activity, 9),
-                    Ui.dp(activity, 14), Ui.dp(activity, 9));
-            // Opaque: it sits on top of the unit's own phone screen or on whatever app is open.
+            row.setOrientation(wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+            row.setGravity(Gravity.CENTER);
+            row.setPadding(Ui.dp(activity, 16), Ui.dp(activity, 10),
+                    Ui.dp(activity, 16), Ui.dp(activity, 10));
+            // Opaque, with its own rooms and no room shared: it sits on top of the unit's phone
+            // screen or on the app underneath, and nothing of the two may show through.
+            row.setClipToPadding(true);
             row.setBackground(Ui.card(activity, 0xFF161C24, 0xFF0B0E13, 18f,
                     theme.withAlpha(0x80), 1.5f, 0));
 
-            row.addView(Ui.iconBox(activity, R.drawable.ic_phone, 38f, 21f,
-                    theme.withAlpha(0x26), theme.withAlpha(0x66), theme.accent, 11f));
-
-            LinearLayout texts = new LinearLayout(activity);
-            texts.setOrientation(LinearLayout.VERTICAL);
-            callerView = Ui.text(activity, activity.getString(R.string.call_unknown), 18.5f,
-                    0xFFF4F7FB, Ui.displayBold(activity));
-            callerView.setSingleLine(true);
-            callerView.setEllipsize(TextUtils.TruncateAt.END);
-            statusView = Ui.text(activity, activity.getString(R.string.call_active), 13.5f,
-                    0xFF9AA4B4, Ui.medium(activity));
-            texts.addView(callerView);
-            texts.addView(statusView);
-            LinearLayout.LayoutParams textsLp = new LinearLayout.LayoutParams(
-                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            textsLp.leftMargin = Ui.dp(activity, 12);
-            textsLp.rightMargin = Ui.dp(activity, 12);
-            row.addView(texts, textsLp);
-
-            answerView = bannerButton(activity.getString(R.string.call_answer),
-                    0xFF2ECC71, 0xFF08110B, v -> answerCall());
-            declineView = bannerButton(activity.getString(R.string.call_decline),
-                    0xFFE74C3C, 0xFFFFFFFF, v -> endCall());
-            TextView openView = bannerButton(activity.getString(R.string.call_open),
-                    0x1FFFFFFF, 0xFFC9D1DC, v -> openPhone());
-
-            row.addView(answerView, buttonParams(0));
-            row.addView(declineView, buttonParams(8));
-            row.addView(openView, buttonParams(8));
+            if (wide) {
+                row.addView(trackRoom(), roomParams(Gravity.START));
+                row.addView(roomDivider(), dividerParams());
+                row.addView(callRoom(false));
+                row.addView(roomDivider(), dividerParams());
+                row.addView(pausedRoom(), roomParams(Gravity.END));
+            } else {
+                row.addView(callRoom(true), new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                row.addView(roomDivider(), lineParams());
+                LinearLayout sides = new LinearLayout(activity);
+                sides.setOrientation(LinearLayout.HORIZONTAL);
+                sides.setGravity(Gravity.CENTER_VERTICAL);
+                sides.addView(trackRoom(), roomParams(Gravity.START));
+                sides.addView(pausedRoom(), roomParams(Gravity.END));
+                row.addView(sides, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            }
 
             int type = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                     ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
                     : WindowManager.LayoutParams.TYPE_PHONE;
-            int width = Math.min(activity.getResources().getDisplayMetrics().widthPixels
-                    - Ui.dp(activity, 24), Ui.dp(activity, 900));
             WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
                     width,
                     WindowManager.LayoutParams.WRAP_CONTENT,
@@ -404,10 +414,10 @@ public final class CallWatch {
 
     private TextView bannerButton(String label, int fill, int textColor,
                                   View.OnClickListener onClick) {
-        TextView view = Ui.text(activity, label, 15f, textColor, Ui.displayBold(activity));
+        TextView view = Ui.text(activity, label, 14.5f, textColor, Ui.displayBold(activity));
         view.setGravity(Gravity.CENTER);
-        view.setPadding(Ui.dp(activity, 13), Ui.dp(activity, 9),
-                Ui.dp(activity, 13), Ui.dp(activity, 9));
+        view.setPadding(Ui.dp(activity, 11), Ui.dp(activity, 8),
+                Ui.dp(activity, 11), Ui.dp(activity, 8));
         view.setBackground(Ui.shape(fill, 999f, activity, 0, 0));
         view.setClickable(true);
         view.setOnClickListener(onClick);
@@ -420,6 +430,176 @@ public final class CallWatch {
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.leftMargin = Ui.dp(activity, leftMarginDp);
         return lp;
+    }
+
+    /** An outer room: it takes an equal share of the free width and keeps its text inside it. */
+    private LinearLayout.LayoutParams roomParams(int gravity) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lp.gravity = gravity | Gravity.CENTER_VERTICAL;
+        return lp;
+    }
+
+    private LinearLayout.LayoutParams dividerParams() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                Ui.dp(activity, 1), Ui.dp(activity, 46));
+        lp.leftMargin = Ui.dp(activity, 14);
+        lp.rightMargin = Ui.dp(activity, 14);
+        return lp;
+    }
+
+    private LinearLayout.LayoutParams lineParams() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(activity, 1));
+        lp.topMargin = Ui.dp(activity, 9);
+        lp.bottomMargin = Ui.dp(activity, 8);
+        return lp;
+    }
+
+    /** Sheer line between two rooms: no text and no key crosses it. */
+    private View roomDivider() {
+        View line = new View(activity);
+        line.setBackgroundColor(0x1FFFFFFF);
+        return line;
+    }
+
+    /** The track the call has put on hold, named exactly as the header names it. */
+    private LinearLayout trackRoom() {
+        LinearLayout room = new LinearLayout(activity);
+        room.setOrientation(LinearLayout.VERTICAL);
+        room.setGravity(Gravity.START);
+
+        TextView label = Ui.text(activity, activity.getString(R.string.call_audio_paused),
+                11.5f, theme.accent, Ui.displayBold(activity));
+        label.setLetterSpacing(0.18f);
+        label.setSingleLine(true);
+        label.setEllipsize(TextUtils.TruncateAt.END);
+        room.addView(label);
+
+        trackTitleView = Ui.text(activity, "", 17f, 0xFFF4F7FB, Ui.displayBold(activity));
+        trackTitleView.setSingleLine(true);
+        trackTitleView.setEllipsize(TextUtils.TruncateAt.END);
+        trackDetailView = Ui.text(activity, "", 12.5f, 0xFF9AA4B4, Ui.medium(activity));
+        trackDetailView.setSingleLine(true);
+        trackDetailView.setEllipsize(TextUtils.TruncateAt.END);
+
+        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        titleLp.topMargin = Ui.dp(activity, 4);
+        room.addView(trackTitleView, titleLp);
+        room.addView(trackDetailView, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return room;
+    }
+
+    /** The call, in the middle: who it is, then answer, hang up and the way back to the phone. */
+    private LinearLayout callRoom(boolean centered) {
+        LinearLayout room = new LinearLayout(activity);
+        room.setOrientation(LinearLayout.HORIZONTAL);
+        room.setGravity(centered ? Gravity.CENTER : Gravity.CENTER_VERTICAL);
+
+        room.addView(Ui.iconBox(activity, R.drawable.ic_phone, 34f, 19f,
+                theme.withAlpha(0x26), theme.withAlpha(0x66), theme.accent, 11f));
+
+        LinearLayout texts = new LinearLayout(activity);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        texts.setGravity(Gravity.CENTER_VERTICAL);
+        callerView = Ui.text(activity, activity.getString(R.string.call_unknown), 17.5f,
+                0xFFF4F7FB, Ui.displayBold(activity));
+        callerView.setSingleLine(true);
+        callerView.setEllipsize(TextUtils.TruncateAt.END);
+        statusView = Ui.text(activity, activity.getString(R.string.call_active), 12.5f,
+                0xFF9AA4B4, Ui.medium(activity));
+        statusView.setSingleLine(true);
+        statusView.setEllipsize(TextUtils.TruncateAt.END);
+        texts.addView(callerView, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        texts.addView(statusView);
+        // A fixed width keeps the middle where it is, whatever the caller is called.
+        LinearLayout.LayoutParams textsLp = new LinearLayout.LayoutParams(
+                Ui.dp(activity, 156), ViewGroup.LayoutParams.WRAP_CONTENT);
+        textsLp.leftMargin = Ui.dp(activity, 10);
+        textsLp.rightMargin = Ui.dp(activity, 12);
+        room.addView(texts, textsLp);
+
+        answerView = bannerButton(activity.getString(R.string.call_answer),
+                0xFF2ECC71, 0xFF08110B, v -> answerCall());
+        declineView = bannerButton(activity.getString(R.string.call_decline),
+                0xFFE74C3C, 0xFFFFFFFF, v -> endCall());
+        TextView openView = bannerButton(activity.getString(R.string.call_open),
+                0x1FFFFFFF, 0xFFC9D1DC, v -> openPhone());
+
+        room.addView(answerView, buttonParams(0));
+        room.addView(declineView, buttonParams(6));
+        room.addView(openView, buttonParams(6));
+        return room;
+    }
+
+    /** The other side: the animated sign that says the sound is standing still, not playing. */
+    private LinearLayout pausedRoom() {
+        LinearLayout room = new LinearLayout(activity);
+        room.setOrientation(LinearLayout.HORIZONTAL);
+        room.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+
+        PausedAudioView sign = new PausedAudioView(activity);
+        sign.setAccent(theme.accent);
+        sign.setContentDescription(activity.getString(R.string.call_audio_paused));
+        room.addView(sign, new LinearLayout.LayoutParams(
+                Ui.dp(activity, 46), Ui.dp(activity, 46)));
+
+        TextView label = Ui.text(activity, activity.getString(R.string.call_audio_paused),
+                11.5f, theme.withAlpha(0xCC), Ui.displayBold(activity));
+        label.setLetterSpacing(0.16f);
+        label.setSingleLine(true);
+        label.setEllipsize(TextUtils.TruncateAt.END);
+        label.setGravity(Gravity.END);
+        LinearLayout.LayoutParams labelLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        labelLp.leftMargin = Ui.dp(activity, 10);
+        room.addView(label, labelLp);
+        return room;
+    }
+
+    /**
+     * Names the held track in the side room, with the same sources the header uses: the media
+     * notification or the live session, and the last audio app when the unit hides the title.
+     */
+    private void updateAudio() {
+        if (trackTitleView == null || trackDetailView == null) return;
+        NowPlaying.Snapshot snapshot = NowPlaying.current();
+        String title = null;
+        String detail = null;
+        if (snapshot != null && !snapshot.isEmpty()) {
+            title = snapshot.title;
+            detail = snapshot.detail;
+            if (detail != null && detail.equalsIgnoreCase(title)) detail = null;
+        } else {
+            String packageName = audioPackage();
+            if (packageName != null) title = LauncherActions.packageLabel(activity, packageName);
+        }
+        trackTitleView.setText(TextUtils.isEmpty(title) ? "" : title);
+        boolean hasDetail = !TextUtils.isEmpty(detail);
+        trackDetailView.setText(hasDetail ? detail : "");
+        trackDetailView.setVisibility(hasDetail ? View.VISIBLE : View.GONE);
+    }
+
+    /** Package of the last audio app the launcher opened, for firmwares that hide the title. */
+    private String audioPackage() {
+        String flattened = new Prefs(activity).lastAudio();
+        if (TextUtils.isEmpty(flattened)) return null;
+        ComponentName component = ComponentName.unflattenFromString(flattened);
+        return component == null ? null : component.getPackageName();
+    }
+
+    /** True when the unit put the track title where the caller's name belongs. */
+    private boolean isTrackTitle(String value) {
+        if (TextUtils.isEmpty(value)) return false;
+        NowPlaying.Snapshot snapshot = NowPlaying.current();
+        if (snapshot == null) return false;
+        String text = value.trim();
+        if (snapshot.title != null && text.equalsIgnoreCase(snapshot.title.trim())) return true;
+        String line = snapshot.line();
+        return !TextUtils.isEmpty(line) && text.equalsIgnoreCase(line.trim());
     }
 
     // -------------------------------------------------------------------- keys
@@ -525,5 +705,7 @@ public final class CallWatch {
         statusView = null;
         answerView = null;
         declineView = null;
+        trackTitleView = null;
+        trackDetailView = null;
     }
 }
