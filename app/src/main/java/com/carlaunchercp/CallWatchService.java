@@ -48,7 +48,7 @@ public class CallWatchService extends NotificationListenerService {
                 }
             }
         }
-        // No keys at all is fine: the banner falls back to the telecom API and the headset key.
+        // No keys at all is fine: the call screen falls back to the telecom API and the key.
         callKey = sbn.getKey();
         CallWatch.onCall(this, new CallWatch.Call(caller, answer, decline,
                 notification.contentIntent));

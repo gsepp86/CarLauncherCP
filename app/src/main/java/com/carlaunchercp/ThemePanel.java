@@ -160,7 +160,7 @@ public final class ThemePanel {
         root.addView(divider(activity));
 
         // Calls: the unit throws its phone screen over everything. With this on the launcher
-        // comes back in front and a small card above every window keeps the keys at hand.
+        // comes back in front and its own full-screen call screen covers the unit's phone UI.
         LinearLayout callRow = new LinearLayout(activity);
         callRow.setOrientation(LinearLayout.HORIZONTAL);
         callRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -276,7 +276,7 @@ public final class ThemePanel {
         }
     }
 
-    /** The two switches the unit keeps in its own settings; both feed the floating call card. */
+    /** The two switches the unit keeps in its own settings; both feed the call screen. */
     private static void requestCallAccess(Activity activity) {
         try {
             if (!Settings.canDrawOverlays(activity)) {
@@ -286,7 +286,7 @@ public final class ThemePanel {
                 return;
             }
         } catch (Exception ignored) {
-            // Firmware without that screen: the card simply will not float above the dialer.
+            // Firmware without that screen: our screen simply will not cover the dialer.
         }
         if (!CallWatch.seesNotifications(activity)) {
             Toast.makeText(activity, R.string.call_need_notifications, Toast.LENGTH_LONG).show();

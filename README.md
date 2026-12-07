@@ -60,7 +60,8 @@ essere letti mentre si guida.
   Servono **visualizza sopra le altre app** e **accesso alle notifiche** (il launcher apre da
   solo le due schermate quando attivi l'opzione) e, al primo uso, i permessi **Telefono**, che
   servono a rispondere e chiudere le chiamate che l'autoradio non annuncia con una notifica.
-  Un vocale registrato via Bluetooth usa un altro modo audio e non accende il banner.
+  Un vocale registrato via Bluetooth usa un altro modo audio e non apre la schermata di
+  chiamata.
 - **Radio FM** — apre l'app radio del tuo autoradio: viene cercata automaticamente fra i
   pacchetti più diffusi, altrimenti la scegli tu e la scelta viene ricordata.
 - **Musica BT** — apre la musica in streaming dal Bluetooth (app di sistema o quella che
@@ -184,7 +185,7 @@ app/src/main/java/com/carlaunchercp/
   ThemePanel.java        pannello tema, lingua, chiamate e app collegate
   CallWatch.java         schermata di chiamata a tutto schermo, sopra ogni finestra
   CallWatchService.java   legge le notifiche di chiamata dell'autoradio
-  PausedAudioView.java   segno animato dell'audio in pausa, ai lati del banner
+  PausedAudioView.java   segno animato dell'audio in pausa, nella scheda della traccia
   AppPickerDialog.java   elenco app con ricerca (scelta app dei tasti)
   AllAppsDialog.java     griglia "Tutte le app" a due colonne a tutto schermo
   LauncherActions.java   intent per radio, musica, telefono, navigazione

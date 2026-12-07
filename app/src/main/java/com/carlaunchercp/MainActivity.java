@@ -202,7 +202,7 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
     @Override
     protected void onDestroy() {
         super.onDestroy();
-        // The floating call card is anchored to this activity's windows.
+        // The call screen is anchored to this activity's windows.
         if (callWatch != null) callWatch.stop();
     }
 
@@ -228,7 +228,7 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
     }
 
     /**
-     * The call banner can answer and hang up through the unit's own notification, but for the
+     * The call screen can answer and hang up through the unit's own notification, but for the
      * calls it never announces it needs the phone state. Asked once per launch, right after the
      * option has been turned on, and never again if the driver says no.
      */
@@ -243,7 +243,7 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
             requestPermissions(new String[]{Manifest.permission.READ_PHONE_STATE,
                     Manifest.permission.ANSWER_PHONE_CALLS}, 42);
         } catch (Exception ignored) {
-            // Firmware without telephony: the notification path still feeds the banner.
+            // Firmware without telephony: the notification path still feeds the call screen.
         }
     }
 
