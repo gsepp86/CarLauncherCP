@@ -943,16 +943,23 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         if (favoritesGrid == null) return;
         favoritesGrid.removeAllViews();
         List<String> favorites = prefs.favorites();
-        boolean showAdd = favorites.size() < Prefs.MAX_FAVORITES;
+        int maxColumns = landscape ? 3 : 6;
+        // A full wide row already holds three apps. The "+" key would drop them into two short
+        // rows, so it steps aside (the "Edit" key in the header still adds the next one) and the
+        // three keep the whole row: bigger cells, bigger icons and names.
+        boolean rowFull = landscape && !favorites.isEmpty() && favorites.size() % maxColumns == 0;
+        boolean showAdd = favorites.size() < Prefs.MAX_FAVORITES && !rowFull;
         int cells = favorites.size() + (showAdd ? 1 : 0);
-        int columns = landscape ? 3 : 6;
+        int columns = Math.max(1, Math.min(maxColumns, cells));
+        boolean roomy = landscape && cells <= maxColumns;
+        favoritesGrid.setColumnCount(columns);
 
         for (String flattened : favorites) {
-            favoritesGrid.addView(landscape ? wideAppCell(flattened) : appColumnCell(flattened),
+            favoritesGrid.addView(landscape ? wideAppCell(flattened, roomy) : appColumnCell(flattened),
                     gridCellParams());
         }
         if (showAdd) {
-            favoritesGrid.addView(addCell(), gridCellParams());
+            favoritesGrid.addView(addCell(roomy), gridCellParams());
         }
         int remainder = cells % columns;
         if (remainder != 0) {
@@ -972,12 +979,15 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         return lp;
     }
 
-    /** Landscape cell: icon and name on one line, like a dashboard shortcut. */
-    private View wideAppCell(final String flattened) {
+    /**
+     * Landscape cell: icon and name on one line, like a dashboard shortcut. A row on its own
+     * (up to three apps) has the card's full height, so the icon and the name grow with it.
+     */
+    private View wideAppCell(final String flattened, boolean roomy) {
         LinearLayout cell = new LinearLayout(this);
         cell.setOrientation(LinearLayout.HORIZONTAL);
         cell.setGravity(Gravity.CENTER_VERTICAL);
-        cell.setPadding(Ui.dp(this, 10), 0, Ui.dp(this, 10), 0);
+        cell.setPadding(Ui.dp(this, roomy ? 14 : 10), 0, Ui.dp(this, roomy ? 14 : 10), 0);
         cell.setBackground(Ui.card(this, 0x14FFFFFF, 0x0CFFFFFF, 14f, theme.withAlpha(0x59), 1.5f,
                 theme.withAlpha(0x22)));
 
@@ -989,15 +999,16 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         } catch (Exception e) {
             icon.setImageResource(R.drawable.ic_apps_grid);
         }
-        cell.addView(icon, new LinearLayout.LayoutParams(Ui.dp(this, 46), Ui.dp(this, 46)));
+        int iconSize = Ui.dp(this, roomy ? 58 : 46);
+        cell.addView(icon, new LinearLayout.LayoutParams(iconSize, iconSize));
 
-        TextView label = Ui.text(this, LauncherActions.appLabel(this, flattened), 22f,
+        TextView label = Ui.text(this, LauncherActions.appLabel(this, flattened), roomy ? 25f : 22f,
                 0xFFDCE3EE, Ui.medium(this));
         label.setSingleLine(true);
         label.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams labelLp = new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        labelLp.leftMargin = Ui.dp(this, 12);
+        labelLp.leftMargin = Ui.dp(this, roomy ? 14 : 12);
         cell.addView(label, labelLp);
 
         cell.setClickable(true);
@@ -1049,21 +1060,23 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         return cell;
     }
 
-    private View addCell() {
+    private View addCell(boolean roomy) {
         String add = getString(R.string.favorites_add);
         if (landscape) {
             LinearLayout cell = new LinearLayout(this);
             cell.setOrientation(LinearLayout.HORIZONTAL);
             cell.setGravity(Gravity.CENTER_VERTICAL);
-            cell.setPadding(Ui.dp(this, 10), 0, Ui.dp(this, 10), 0);
+            cell.setPadding(Ui.dp(this, roomy ? 14 : 10), 0, Ui.dp(this, roomy ? 14 : 10), 0);
             cell.setBackground(Ui.card(this, theme.withAlpha(0x1A), theme.withAlpha(0x0F), 14f,
                     theme.withAlpha(0x4D), theme.withAlpha(0x30)));
-            cell.addView(Ui.icon(this, R.drawable.ic_add, 26f, theme.accent),
-                    new LinearLayout.LayoutParams(Ui.dp(this, 26), Ui.dp(this, 26)));
-            TextView label = Ui.text(this, add, 22f, theme.withAlpha(0xE6), Ui.medium(this));
+            int addIcon = Ui.dp(this, roomy ? 30 : 26);
+            cell.addView(Ui.icon(this, R.drawable.ic_add, roomy ? 30f : 26f, theme.accent),
+                    new LinearLayout.LayoutParams(addIcon, addIcon));
+            TextView label = Ui.text(this, add, roomy ? 25f : 22f, theme.withAlpha(0xE6),
+                    Ui.medium(this));
             LinearLayout.LayoutParams labelLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            labelLp.leftMargin = Ui.dp(this, 12);
+            labelLp.leftMargin = Ui.dp(this, roomy ? 14 : 12);
             cell.addView(label, labelLp);
             cell.setClickable(true);
             cell.setOnClickListener(v -> addFavorite());

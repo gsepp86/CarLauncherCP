@@ -73,8 +73,11 @@ essere letti mentre si guida.
 - **Navigatore** — apre l'app di navigazione scelta fra quelle installate sul sistema
   (Google Maps, Waze, Here, TomTom, Sygic, OsmAnd, Yandex, iGO e altre). Se non ne è
   stata scelta una viene rilevata automaticamente; la scelta resta memorizzata.
-- **App in evidenza** — fino a 6 scorciatoie scelte da te, con icona grande e nome in
-  stampatello. Tieni premuta una scorciatoia per sostituirla o rimuoverla.
+- **App in evidenza** — da una a 6 scorciatoie scelte da te, con icona grande e nome in
+  stampatello. Con **tre app** la riga resta una sola, quindi le celle sono più alte e icona e
+  nome crescono con loro; in quel caso il tasto `+` non compare e la quarta app si aggiunge da
+  `Modifica`, accanto al titolo. Con quattro o più app tornano due file, come prima. Tieni
+  premuta una scorciatoia per sostituirla o rimuoverla.
 - **Volume** — sotto le app in evidenza c'è il cursore del volume multimediale. Accanto mostra
   **lo stesso numero del sistema** (per esempio `10`, non una percentuale), così quello che leggi
   sul launcher è quello che mostra l'autoradio; a volume zero compare `MUTO`. Il cursore segue
@@ -129,7 +132,7 @@ senza passare dal pannello delle impostazioni.
 
 ## Installazione
 
-1. Scarica `CarLauncherCP-1.16.0.apk` dalla sezione **Releases**.
+1. Scarica `CarLauncherCP-1.17.0.apk` dalla sezione **Releases**.
 2. Copiala sul dispositivo (chiavetta USB, ADB, ecc.) e installala, abilitando
    l'installazione da origini sconosciute se richiesto.
 3. Al primo avvio concede il permesso **Posizione** (serve solo per la velocità GPS).
