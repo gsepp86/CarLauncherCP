@@ -62,6 +62,21 @@ essere letti mentre si guida.
   servono a rispondere e chiudere le chiamate che l'autoradio non annuncia con una notifica.
   Un vocale registrato via Bluetooth usa un altro modo audio e non apre la schermata di
   chiamata.
+- **Tasto VOCALI** — in alto, accanto alle impostazioni. I vocali WhatsApp, col telefono
+  collegato in Bluetooth, passano al vivavoce dell'autoradio (audio mono, microfono
+  dell'autoradio) e molte autoradio non permettono di disattivare quel profilo dalle
+  impostazioni. Tocca **VOCALI**: il launcher prova a scollegare solo il profilo vivavoce
+  (HFP), lasciando attivo l'audio media (A2DP), così i vocali usano microfono e
+  altoparlante del telefono. Il tasto diventa verde (**VOCALI ATTIVI** con conto alla
+  rovescia) e, col permesso «visualizza sopra le altre app», compare un pannello compatto
+  in alto sopra le altre app con stato e tasto **Riattiva vivavoce**. Il vivavoce si
+  riattiva da solo dopo 5 minuti, oppure toccando di nuovo il tasto o il pannello; se
+  l'app viene chiusa coi vocali attivi, il ripristino viene completato alla riapertura.
+  Pressione lunga sul tasto: stato dettagliato e ultima diagnostica. Serve il permesso
+  Bluetooth (chiesto al primo tocco). Attenzione: scollegare il profilo HFP richiede API
+  di sistema che alcuni firmware bloccano alle app normali; in quel caso il launcher lo
+  dice chiaramente con una diagnostica (dispositivo, stato prima/dopo, errore) invece di
+  fingere che abbia funzionato, e l'audio media non viene toccato.
 - **Radio FM** — apre l'app radio del tuo autoradio: viene cercata automaticamente fra i
   pacchetti più diffusi, altrimenti la scegli tu e la scelta viene ricordata.
 - **Musica BT** — apre la musica in streaming dal Bluetooth (app di sistema o quella che
@@ -132,7 +147,7 @@ senza passare dal pannello delle impostazioni.
 
 ## Installazione
 
-1. Scarica `CarLauncherCP-1.19.0.apk` dalla sezione **Releases**.
+1. Scarica `CarLauncherCP-1.20.0.apk` dalla sezione **Releases**.
 2. Copiala sul dispositivo (chiavetta USB, ADB, ecc.) e installala, abilitando
    l'installazione da origini sconosciute se richiesto.
 3. Al primo avvio concede il permesso **Posizione** (serve solo per la velocità GPS).
