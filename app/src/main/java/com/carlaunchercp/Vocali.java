@@ -1,29 +1,19 @@
 package com.carlaunchercp;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothManager;
 import android.bluetooth.BluetoothProfile;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
-import android.graphics.PixelFormat;
-import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
-import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
-import android.provider.Settings;
-import android.util.TypedValue;
-import android.view.Gravity;
-import android.view.View;
-import android.view.WindowManager;
-import android.widget.LinearLayout;
-import android.widget.TextView;
 import android.widget.Toast;
 
 import java.lang.ref.WeakReference;
@@ -32,69 +22,70 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 
 /**
- * Tasto VOCALI: scollega temporaneamente solo il profilo vivavoce (HFP) verso il
- * telefono collegato, lasciando attivo l'audio media (A2DP). Cosi' i vocali
- * WhatsApp usano microfono e altoparlante del telefono invece del vivavoce
- * mono dell'autoradio, che dalle impostazioni non permette di disattivare HFP.
+ * Interruttore persistente "Disattiva chiamate (solo musica Bluetooth)" delle
+ * impostazioni: scollega solo il profilo vivavoce (HFP) verso il telefono,
+ * lasciando attivo l'audio media (A2DP). Cosi' i vocali WhatsApp usano
+ * microfono e altoparlante del telefono invece del vivavoce mono
+ * dell'autoradio, che dalle impostazioni non permette di disattivare HFP.
+ *
+ * <p>Niente tasto in home, niente pannello sopra le altre app, niente timer:
+ * la scelta resta finche' l'utente non la cambia nelle impostazioni. Se il
+ * telefono non e' collegato quando la attiva, la preferenza viene salvata e
+ * applicata al collegamento (ricevitore ACL). Viene riapplicata anche
+ * all'avvio dell'app se la preferenza locale e' attiva.</p>
+ *
+ * <p>Anti-conflitto con l'altra app CP (CarPlayer): il vivavoce viene
+ * riattivato SOLO quando l'utente spegne questo interruttore (o completa uno
+ * spegnimento esplicito rimasto pendente perche' il Bluetooth era spento).
+ * Mai perche' la preferenza locale risulta spenta: potrebbe averlo
+ * disattivato l'altra app, e le due app non devono combattere.</p>
  *
  * <p>L'autoradio e' il lato ricevente: il profilo giusto e' HEADSET_CLIENT
- * (BluetoothHfpClient), con ripiego su HEADSET se il firmware espone solo quello.
- * Costanti e metodi nascosti (setConnectionPolicy/connect/disconnect) sono
- * raggiunti via reflection, leggendo i valori reali dai campi di
+ * (BluetoothHfpClient), con ripiego su HEADSET se il firmware espone solo
+ * quello. Costanti e metodi nascosti (setConnectionPolicy/connect/disconnect)
+ * sono raggiunti via reflection, leggendo i valori reali dai campi di
  * BluetoothProfile invece di indovinarli. La sola disconnect non basta: senza
  * policy FORBIDDEN il sistema ricollega subito il vivavoce.</p>
  *
- * <p>Il successo viene dichiarato solo dopo una verifica reale dello stato del
- * profilo (1,8 s dopo il tentativo). Se il firmware blocca le API nascoste,
- * l'utente vede una diagnostica in italiano con dispositivo, stato prima/dopo
- * ed errore, senza crash e senza finti successi.</p>
- *
- * <p>Componente autonomo e identico nelle due app CP (launcher e player):
- * nessuna dipendenza da classi dell'app ospite, testi in italiano nel codice,
- * preferenze proprie. L'app ospite deve solo: mostrare un tasto grande con
- * {@link #buttonLabel()}, chiamare {@link #tap(Activity)} al tocco,
- * {@link #showDetails(Activity)} alla pressione lunga, inoltrare
- * onRequestPermissionsResult, e chiamare checkPendingOnStart/onAppResume/
- * onAppDestroy nei momenti omonimi. Nel manifest servono BLUETOOTH_CONNECT
- * (runtime da Android 12), BLUETOOTH/BLUETOOTH_ADMIN con maxSdkVersion 30 e
- * SYSTEM_ALERT_WINDOW per il pannello sopra le altre app (facoltativo: senza,
- * stato e ripristino restano gestibili in-app).</p>
+ * <p>Il successo viene dichiarato solo dopo una verifica reale dello stato
+ * del profilo (1,8 s dopo il tentativo). Se il firmware blocca le API
+ * nascoste, l'interruttore torna indietro, la policy viene rimessa ALLOWED e
+ * la diagnostica in italiano resta consultabile nelle impostazioni: nessun
+ * popup sulla home, nessun crash, nessun finto successo.</p>
  */
 public final class Vocali {
 
-    /** Avvisato a ogni cambio di stato e ogni secondo mentre i vocali sono attivi. */
+    /** Avvisato a ogni cambio di stato (le impostazioni aggiornano interruttore e testi). */
     public interface Listener {
         void onVocaliStateChanged();
     }
 
-    private enum State { VIVAVOCE, LAVORO, VOCALI }
+    /** Stato reale del vivavoce, per come risulta dall'ultima lettura. */
+    private enum Real {
+        UNKNOWN, HFP_CONNECTED, HFP_OFF_A2DP_ON, NO_PHONE, BT_OFF, NO_PERMISSION
+    }
 
     /** Richiesta permesso Bluetooth: l'app ospite inoltra il risultato a questa classe. */
     static final int REQUEST_BLUETOOTH = 771;
 
     private static final String PERM_BLUETOOTH_CONNECT = "android.permission.BLUETOOTH_CONNECT";
-    private static final long AUTO_RESTORE_MS = 5L * 60L * 1000L;
     private static final long VERIFY_DELAY_MS = 1800L;
     private static final long PROXY_TIMEOUT_MS = 4000L;
+    private static final long CONNECT_APPLY_DELAY_MS = 3000L;
+    private static final long RETRY_DELAY_MS = 4000L;
 
     private static final String PREFS_FILE = "vocali";
-    private static final String K_ACTIVE = "vocali_active";
-    private static final String K_DEADLINE = "vocali_deadline";
+    private static final String K_HFP_OFF = "hfp_off_persistent";
+    private static final String K_PENDING_RESTORE = "hfp_restore_pending";
     private static final String K_ADDRESS = "vocali_device_address";
     private static final String K_NAME = "vocali_device_name";
-    private static final String K_OVERLAY_ASKED = "vocali_overlay_asked";
-
-    // Alto contrasto coerente col restyling delle app CP: pannello scuro,
-    // bordo e tasto verdi ben visibili di giorno, nessun effetto pesante.
-    private static final int PANEL_FILL = 0xF211151D;
-    private static final int PANEL_STROKE = 0xFF2ECC71;
-    private static final int TEXT_PRIMARY = 0xFFF7FAFF;
-    private static final int TEXT_SECONDARY = 0xFFD9E0EC;
-    private static final int KEY_FILL = 0xFF1DB954;
-    private static final int KEY_TEXT = 0xFF06130B;
+    private static final String K_DIAGNOSTIC = "hfp_last_diagnostic";
+    // Chiavi della vecchia modalita' temporanea (tasto VOCALI + timer 5 minuti).
+    private static final String K_OLD_ACTIVE = "vocali_active";
+    private static final String K_OLD_DEADLINE = "vocali_deadline";
+    private static final String K_OLD_OVERLAY_ASKED = "vocali_overlay_asked";
 
     private static Vocali instance;
 
@@ -104,41 +95,55 @@ public final class Vocali {
 
     private Listener listener;
     private WeakReference<Activity> activityRef = new WeakReference<>(null);
-    private State state = State.VIVAVOCE;
-    private boolean restoring;
+    private boolean working;
+    private Real real = Real.UNKNOWN;
     private String deviceAddress;
     private String deviceName;
-    private long deadlineMs;
     private String lastDiagnostic;
-    private boolean pendingPermissionRestore;
-    private boolean pendingPermissionAction;
+    /** Valore chiesto dall'utente in attesa del permesso Bluetooth, null se nessuno. */
+    private Boolean pendingPermissionDesired;
 
     // Proxy dei profili Bluetooth, ottenuti una volta e riusati per verifica e ripristino.
     private Object hfpProxy;
     private String hfpProxyName;
     private Object a2dpProxy;
-    private String a2dpProxyName;
 
-    private View overlayView;
-    private TextView overlayStatus;
-
-    private final Runnable tick = new Runnable() {
+    /**
+     * Applica la preferenza quando il telefono si collega (o il Bluetooth si
+     * accende). E' l'unico automatismo oltre all'avvio dell'app: niente
+     * polling, solo eventi di sistema.
+     */
+    private final BroadcastReceiver connectionReceiver = new BroadcastReceiver() {
         @Override
-        public void run() {
-            if (state != State.VOCALI) return;
-            if (deadlineMs > 0 && System.currentTimeMillis() >= deadlineMs) {
-                restoreInternal(activity(), true);
-                return;
+        public void onReceive(Context context, Intent intent) {
+            String action = intent == null ? null : intent.getAction();
+            if (BluetoothDevice.ACTION_ACL_CONNECTED.equals(action)) {
+                scheduleConnectionApply();
+            } else if (BluetoothDevice.ACTION_ACL_DISCONNECTED.equals(action)) {
+                if (preferenceEnabled() && !working) {
+                    real = Real.NO_PHONE;
+                    notifyListener();
+                }
+            } else if (BluetoothAdapter.ACTION_STATE_CHANGED.equals(action)) {
+                int state = intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, -1);
+                if (state == BluetoothAdapter.STATE_ON) {
+                    scheduleConnectionApply();
+                } else if (state == BluetoothAdapter.STATE_OFF && !working) {
+                    real = Real.BT_OFF;
+                    notifyListener();
+                }
             }
-            updateOverlayText();
-            notifyListener();
-            handler.postDelayed(this, 1000L);
         }
     };
 
     private Vocali(Context context) {
         appContext = context.getApplicationContext();
         prefs = appContext.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE);
+        deviceAddress = prefs.getString(K_ADDRESS, null);
+        deviceName = prefs.getString(K_NAME, null);
+        lastDiagnostic = prefs.getString(K_DIAGNOSTIC, null);
+        migrateOldTemporaryMode();
+        registerConnectionReceiver();
     }
 
     public static synchronized Vocali get(Context context) {
@@ -150,116 +155,144 @@ public final class Vocali {
         this.listener = listener;
     }
 
-    /** True quando il vivavoce risulta scollegato e i vocali usano il telefono. */
-    public boolean isVocaliActive() {
-        return state == State.VOCALI;
+    /**
+     * Migrazione dalla 1.20.0: se i vocali temporanei erano ancora attivi
+     * (scadenza non passata, o ripristino fallito), diventano la nuova
+     * preferenza persistente, visibile e spegnibile nelle impostazioni. Se la
+     * scadenza era gia' passata si puliscono solo le vecchie chiavi, senza
+     * riattivare nulla da soli (anti-conflitto con l'altra app).
+     */
+    private void migrateOldTemporaryMode() {
+        if (!prefs.contains(K_OLD_ACTIVE)) return;
+        boolean wasActive = prefs.getBoolean(K_OLD_ACTIVE, false);
+        long deadline = prefs.getLong(K_OLD_DEADLINE, 0L);
+        SharedPreferences.Editor editor = prefs.edit()
+                .remove(K_OLD_ACTIVE)
+                .remove(K_OLD_DEADLINE)
+                .remove(K_OLD_OVERLAY_ASKED);
+        if (wasActive && (deadline == 0L || System.currentTimeMillis() < deadline)
+                && !prefs.contains(K_HFP_OFF)) {
+            editor.putBoolean(K_HFP_OFF, true);
+        }
+        editor.commit();
+    }
+
+    private void registerConnectionReceiver() {
+        try {
+            IntentFilter filter = new IntentFilter();
+            filter.addAction(BluetoothDevice.ACTION_ACL_CONNECTED);
+            filter.addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED);
+            filter.addAction(BluetoothAdapter.ACTION_STATE_CHANGED);
+            if (Build.VERSION.SDK_INT >= 33) {
+                appContext.registerReceiver(connectionReceiver, filter,
+                        Context.RECEIVER_EXPORTED);
+            } else {
+                appContext.registerReceiver(connectionReceiver, filter);
+            }
+        } catch (Exception ignored) {
+            // Firmware strano: restano applicazione all'avvio e interruttore manuale.
+        }
+    }
+
+    // ------------------------------------------------------------------ stato per le impostazioni
+
+    /** Preferenza persistente dell'interruttore in questa app. */
+    public boolean preferenceEnabled() {
+        return prefs.getBoolean(K_HFP_OFF, false);
     }
 
     public boolean isWorking() {
-        return state == State.LAVORO;
+        return working;
     }
 
-    /** Testo del tasto grande in-app, aggiornato a ogni cambio di stato. */
-    public String buttonLabel() {
-        switch (state) {
-            case LAVORO:
-                return restoring ? "RIPRISTINO…" : "VOCALI…";
-            case VOCALI:
-                return deadlineMs > 0
-                        ? "VOCALI ATTIVI " + remainingText()
-                        : "VOCALI ATTIVI";
-            default:
-                return "VOCALI";
-        }
+    /** Ultima diagnostica in italiano, consultabile nelle impostazioni. Puo' essere null. */
+    public String diagnosticText() {
+        return lastDiagnostic;
     }
 
-    /** Stato in parole chiare, per pannello e diagnostica. */
+    /** Stato in parole chiare da mostrare sotto l'interruttore. */
     public String statusText() {
-        switch (state) {
-            case LAVORO:
-                return restoring ? "Riattivazione vivavoce in corso…"
-                        : "Scollegamento vivavoce in corso…";
-            case VOCALI:
-                return "Vocali attivi: microfono telefono";
+        if (working) {
+            return "Stato: operazione in corso…";
+        }
+        boolean enabled = preferenceEnabled();
+        switch (real) {
+            case HFP_CONNECTED:
+                return "Stato reale: vivavoce collegato"
+                        + (deviceName == null ? "." : " (" + deviceName + ").")
+                        + (enabled ? " L'impostazione verrà riapplicata." : "");
+            case HFP_OFF_A2DP_ON:
+                return enabled
+                        ? "Stato: chiamate disattivate, solo musica Bluetooth"
+                                + (deviceName == null ? "." : " (" + deviceName + ").")
+                                + " I vocali usano il microfono del telefono."
+                        : "Stato reale: vivavoce scollegato, musica Bluetooth collegata"
+                                + (deviceName == null ? "." : " (" + deviceName + ").")
+                                + " Potrebbe averlo disattivato un'altra app: "
+                                + "spegni qui l'interruttore (NO) per riattivarlo.";
+            case NO_PHONE:
+                return enabled
+                        ? "Stato: in attesa del telefono — l'impostazione verrà "
+                                + "applicata al collegamento."
+                        : "Stato reale: nessun telefono collegato.";
+            case BT_OFF:
+                return enabled
+                        ? "Stato: in attesa del telefono — Bluetooth spento, "
+                                + "l'impostazione verrà applicata al collegamento."
+                        : "Stato reale: Bluetooth spento.";
+            case NO_PERMISSION:
+                return "Stato: permesso Bluetooth non concesso a questa app.";
             default:
-                return "Vivavoce attivo";
+                return enabled
+                        ? "Stato: impostazione attiva, verifica in corso…"
+                        : "Stato reale: verifica in corso…";
         }
     }
 
-    // ------------------------------------------------------------------ ciclo di vita app ospite
+    // ------------------------------------------------------------------ azioni
 
     /**
-     * All'avvio dell'app: se un ripristino era rimasto pendente (app chiusa o
-     * autoradio spenta coi vocali attivi) lo completa o riprogramma la scadenza.
+     * All'avvio dell'app (e al ritorno dopo una lunga sospensione): applica la
+     * preferenza se attiva, completa un ripristino esplicito rimasto pendente.
+     * Se la preferenza e' spenta non tocca nulla.
      */
-    public void checkPendingOnStart(Activity activity) {
+    public void applyOnStart(Activity activity) {
         remember(activity);
-        if (state == State.LAVORO) return;
-        if (!prefs.getBoolean(K_ACTIVE, false)) return;
-        deviceAddress = prefs.getString(K_ADDRESS, null);
-        deviceName = prefs.getString(K_NAME, null);
-        deadlineMs = prefs.getLong(K_DEADLINE, 0L);
-        state = State.VOCALI;
-        notifyListener();
-        if (deadlineMs > 0 && System.currentTimeMillis() >= deadlineMs) {
-            restoreInternal(activity, true);
-        } else {
-            startTick();
-            showOverlayIfAllowed();
+        if (working) return;
+        if (preferenceEnabled()) {
+            if (real == Real.HFP_OFF_A2DP_ON) return;
+            applyDisconnect(activity, false, 1);
+        } else if (prefs.getBoolean(K_PENDING_RESTORE, false)) {
+            restoreInternal(activity, false);
         }
     }
 
-    /** A ogni ritorno in primo piano: scadenza passata in sospensione, pannello, tasto. */
-    public void onAppResume(Activity activity) {
+    /** L'utente ha cambiato l'interruttore nelle impostazioni. */
+    public void setEnabled(Activity activity, boolean desired) {
         remember(activity);
-        if (state != State.VOCALI) {
-            notifyListener();
-            return;
-        }
-        if (deadlineMs > 0 && System.currentTimeMillis() >= deadlineMs) {
-            restoreInternal(activity, true);
-        } else {
-            startTick();
-            showOverlayIfAllowed();
-            notifyListener();
-        }
-    }
-
-    /** Chiusura vera dell'app (non ricreazione): prova a riattivare il vivavoce. */
-    public void onAppDestroy(Activity activity) {
-        if (activity != null && activity.isFinishing() && state == State.VOCALI) {
-            restoreInternal(null, true);
-        }
-    }
-
-    // ------------------------------------------------------------------ azioni utente
-
-    /** Tocco sul tasto VOCALI: attiva i vocali oppure riattiva il vivavoce. */
-    public void tap(Activity activity) {
-        remember(activity);
-        if (state == State.LAVORO) {
+        if (working) {
             toast("Operazione in corso, attendi qualche secondo.");
             return;
         }
-        boolean restore = state == State.VOCALI;
         if (!hasBluetoothPermission()) {
-            pendingPermissionAction = true;
-            pendingPermissionRestore = restore;
+            pendingPermissionDesired = desired;
             try {
                 activity.requestPermissions(
                         new String[]{PERM_BLUETOOTH_CONNECT}, REQUEST_BLUETOOTH);
             } catch (Exception e) {
-                pendingPermissionAction = false;
-                showDiagnostic(activity, "Permesso Bluetooth",
-                        "Non riesco a chiedere il permesso Bluetooth.\nErrore: "
-                                + describe(e));
+                pendingPermissionDesired = null;
+                saveDiagnostic("Non riesco a chiedere il permesso Bluetooth.\nErrore: "
+                        + describe(e));
+                notifyListener();
             }
             return;
         }
-        if (restore) {
-            restoreInternal(activity, false);
+        if (desired) {
+            applyDisconnect(activity, true, 0);
         } else {
-            disconnectInternal(activity);
+            // Spegnimento esplicito dell'utente: si riattiva anche se la
+            // preferenza locale era gia' spenta (es. scollegato dall'altra app).
+            restoreInternal(activity, true);
         }
     }
 
@@ -269,97 +302,117 @@ public final class Vocali {
         boolean granted = grantResults != null && grantResults.length > 0
                 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
         Activity activity = activity();
+        Boolean desired = pendingPermissionDesired;
+        pendingPermissionDesired = null;
         if (!granted) {
-            pendingPermissionAction = false;
-            showDiagnostic(activity, "Permesso Bluetooth negato",
-                    "Senza il permesso Bluetooth l'app non può scollegare né "
-                            + "riattivare il vivavoce.\n\nConcedilo da Impostazioni > "
-                            + "App > questa app > Autorizzazioni, poi riprova.");
+            real = Real.NO_PERMISSION;
+            saveDiagnostic("Permesso Bluetooth negato: senza, l'app non può scollegare "
+                    + "né riattivare il vivavoce.\nConcedilo da Impostazioni > App > "
+                    + "questa app > Autorizzazioni, poi riprova.");
+            notifyListener();
             return true;
         }
-        if (pendingPermissionAction) {
-            pendingPermissionAction = false;
-            if (pendingPermissionRestore) {
-                restoreInternal(activity, false);
-            } else {
-                disconnectInternal(activity);
-            }
+        if (desired != null && activity != null) {
+            setEnabled(activity, desired);
         }
         return true;
     }
 
-    /** Pressione lunga sul tasto: stato dettagliato, ultima diagnostica, permesso pannello. */
-    public void showDetails(Activity activity) {
-        remember(activity);
-        StringBuilder text = new StringBuilder();
-        text.append(statusText());
-        if (deviceName != null) text.append("\nTelefono: ").append(deviceName);
-        if (state == State.VOCALI && deadlineMs > 0) {
-            text.append("\nRipristino automatico tra ").append(remainingText());
+    /** Legge lo stato reale del vivavoce per mostrarlo nelle impostazioni. */
+    public void refreshState() {
+        if (working) return;
+        if (!hasBluetoothPermission()) {
+            real = Real.NO_PERMISSION;
+            notifyListener();
+            return;
         }
-        text.append("\nPannello sopra le altre app: ")
-                .append(canDrawOverlay() ? "consentito" : "non consentito");
-        if (lastDiagnostic != null) {
-            text.append("\n\nUltima diagnostica:\n").append(lastDiagnostic);
+        BluetoothAdapter adapter = adapter();
+        if (adapter == null || !safeIsEnabled(adapter)) {
+            real = Real.BT_OFF;
+            notifyListener();
+            return;
         }
-        AlertDialog.Builder builder = new AlertDialog.Builder(activity)
-                .setTitle("Vocali e vivavoce")
-                .setMessage(text.toString())
-                .setPositiveButton("Chiudi", null);
-        if (!canDrawOverlay()) {
-            builder.setNeutralButton("Consenti pannello",
-                    (dialog, which) -> openOverlaySettings(activity));
-        }
-        if (state == State.VOCALI) {
-            builder.setNegativeButton("Riattiva vivavoce",
-                    (dialog, which) -> tap(activity));
-        }
-        builder.show();
+        acquireHfpProxy(adapter, (proxy, proxyName, error) -> {
+            if (proxy == null) {
+                real = Real.UNKNOWN;
+                notifyListener();
+                return;
+            }
+            List<BluetoothDevice> connected = connectedDevices(proxy);
+            if (!connected.isEmpty()) {
+                rememberDevice(connected.get(0));
+                real = Real.HFP_CONNECTED;
+                notifyListener();
+                return;
+            }
+            acquireA2dpProxy(adapter, (a2dp, a2dpName, a2dpError) -> {
+                List<BluetoothDevice> media = a2dp == null
+                        ? new ArrayList<>() : connectedDevices(a2dp);
+                if (!media.isEmpty()) {
+                    rememberDevice(media.get(0));
+                    real = Real.HFP_OFF_A2DP_ON;
+                } else {
+                    real = Real.NO_PHONE;
+                }
+                notifyListener();
+            });
+        });
+    }
+
+    private void scheduleConnectionApply() {
+        handler.postDelayed(() -> {
+            if (working) return;
+            if (preferenceEnabled()) {
+                if (real != Real.HFP_OFF_A2DP_ON) applyDisconnect(null, false, 3);
+            } else if (prefs.getBoolean(K_PENDING_RESTORE, false)) {
+                restoreInternal(null, false);
+            }
+        }, CONNECT_APPLY_DELAY_MS);
     }
 
     // ------------------------------------------------------------------ scollegamento HFP
 
-    private void disconnectInternal(Activity activity) {
+    private void applyDisconnect(Activity activity, boolean userToggle, int retriesLeft) {
         remember(activity);
-        BluetoothAdapter adapter = adapter();
-        if (adapter == null || !safeIsEnabled(adapter)) {
-            showDiagnostic(activity, "Bluetooth non disponibile",
-                    "Il Bluetooth dell'autoradio è spento o assente: collega prima "
-                            + "il telefono, poi tocca VOCALI.");
+        if (working) return;
+        if (!hasBluetoothPermission()) {
+            real = Real.NO_PERMISSION;
+            saveDiagnostic("Permesso Bluetooth mancante: l'impostazione non può essere "
+                    + "applicata finché non lo concedi a questa app.");
+            notifyListener();
             return;
         }
-        state = State.LAVORO;
-        restoring = false;
+        BluetoothAdapter adapter = adapter();
+        if (adapter == null || !safeIsEnabled(adapter)) {
+            // Bluetooth spento: come il telefono assente, si salva e si aspetta.
+            savePreference(true);
+            real = Real.BT_OFF;
+            notifyListener();
+            if (userToggle) {
+                toast("Impostazione salvata: verrà applicata quando il telefono "
+                        + "si collega.");
+            }
+            return;
+        }
+        working = true;
         notifyListener();
-        acquireHfpProxy(adapter, new ProxyCallback() {
-            @Override
-            public void onProxy(Object proxy, String proxyName, String error) {
-                if (proxy == null) {
-                    failDisconnect(activity, null, -1, -1,
-                            "Profilo vivavoce non disponibile.\n" + error);
-                    return;
-                }
-                Attempt connected = call(proxy, "getConnectedDevices");
-                if (!connected.ok) {
-                    failDisconnect(activity, null, -1, -1,
-                            "Non riesco a leggere i dispositivi vivavoce collegati ("
-                                    + proxyName + ").\nErrore: " + connected.error);
-                    return;
-                }
-                List<BluetoothDevice> devices = deviceList(connected.value);
-                if (!devices.isEmpty()) {
-                    disconnectDevice(activity, adapter, proxy, proxyName, devices.get(0));
-                } else {
-                    // Nessun vivavoce collegato: se l'audio media e' collegato, i
-                    // vocali sono gia' attivi (es. scollegati dall'altra app CP).
-                    checkAlreadyDisconnected(activity, adapter, proxy, proxyName);
-                }
+        acquireHfpProxy(adapter, (proxy, proxyName, error) -> {
+            if (proxy == null) {
+                failDisconnect(userToggle, null, -1, -1,
+                        "Profilo vivavoce non disponibile.\n" + error);
+                return;
+            }
+            List<BluetoothDevice> devices = connectedDevices(proxy);
+            if (!devices.isEmpty()) {
+                disconnectDevice(userToggle, proxy, proxyName, devices.get(0));
+            } else {
+                checkAlreadyDisconnected(userToggle, retriesLeft, adapter, proxy, proxyName);
             }
         });
     }
 
-    private void disconnectDevice(Activity activity, BluetoothAdapter adapter, Object proxy,
-                                  String proxyName, BluetoothDevice device) {
+    private void disconnectDevice(boolean userToggle, Object proxy, String proxyName,
+                                  BluetoothDevice device) {
         int before = connectionState(proxy, device);
         StringBuilder log = new StringBuilder();
         Attempt policy = call(proxy, "setConnectionPolicy", device,
@@ -370,78 +423,110 @@ public final class Vocali {
         handler.postDelayed(() -> {
             int after = connectionState(proxy, device);
             if (after == profileConstant("STATE_DISCONNECTED", 0)) {
-                activateVocali(activity, device, false);
+                String warning = policy.ok && !Boolean.FALSE.equals(policy.value)
+                        ? null
+                        : "Vivavoce scollegato, ma la policy FORBIDDEN non è stata "
+                                + "confermata (" + policy.describe() + "): se il sistema "
+                                + "lo ricollega, l'impostazione verrà riapplicata "
+                                + "all'avvio e al collegamento del telefono.";
+                succeedDisconnect(userToggle, device, warning);
             } else {
                 // Non lasciare la policy vietata se il vivavoce e' rimasto attivo:
                 // altrimenti non si ricollegherebbe piu' da solo.
                 call(proxy, "setConnectionPolicy", device,
                         profileConstant("CONNECTION_POLICY_ALLOWED", 100));
-                failDisconnect(activity, device, before, after,
+                failDisconnect(userToggle, device, before, after,
                         "Il sistema non ha scollegato il vivavoce (" + proxyName + ").\n"
                                 + log
                                 + "\n\nProbabile blocco delle API nascoste da parte del "
                                 + "firmware: serve un permesso di sistema che un'app "
-                                + "normale non ha. L'audio media non è stato toccato.");
+                                + "normale non ha. L'audio media non è stato toccato "
+                                + "e la policy è stata rimessa ALLOWED.");
             }
         }, VERIFY_DELAY_MS);
     }
 
-    private void checkAlreadyDisconnected(Activity activity, BluetoothAdapter adapter,
-                                          Object hfpProxy, String hfpProxyName) {
-        acquireA2dpProxy(adapter, new ProxyCallback() {
-            @Override
-            public void onProxy(Object proxy, String proxyName, String error) {
-                BluetoothDevice phone = null;
-                if (proxy != null) {
-                    Attempt connected = call(proxy, "getConnectedDevices");
-                    if (connected.ok) {
-                        List<BluetoothDevice> devices = deviceList(connected.value);
-                        if (!devices.isEmpty()) phone = devices.get(0);
+    private void checkAlreadyDisconnected(boolean userToggle, int retriesLeft,
+                                          BluetoothAdapter adapter, Object hfpProxy,
+                                          String hfpProxyName) {
+        acquireA2dpProxy(adapter, (proxy, proxyName, error) -> {
+            BluetoothDevice phone = null;
+            if (proxy != null) {
+                List<BluetoothDevice> devices = connectedDevices(proxy);
+                if (!devices.isEmpty()) phone = devices.get(0);
+            }
+            if (phone != null) {
+                // Vivavoce gia' scollegato, audio media collegato: si fissa la
+                // policy FORBIDDEN perche' resti scollegato, poi si verifica.
+                final BluetoothDevice device = phone;
+                Attempt policy = call(hfpProxy, "setConnectionPolicy", device,
+                        profileConstant("CONNECTION_POLICY_FORBIDDEN", 101));
+                handler.postDelayed(() -> {
+                    int after = connectionState(hfpProxy, device);
+                    if (after == profileConstant("STATE_DISCONNECTED", 0)) {
+                        String warning = policy.ok && !Boolean.FALSE.equals(policy.value)
+                                ? null
+                                : "Vivavoce già scollegato, ma la policy FORBIDDEN non è "
+                                        + "stata confermata (" + policy.describe()
+                                        + "): se il sistema lo ricollega, "
+                                        + "l'impostazione verrà riapplicata all'avvio "
+                                        + "e al collegamento del telefono.";
+                        succeedDisconnect(userToggle, device, warning);
+                    } else {
+                        disconnectDevice(userToggle, hfpProxy, hfpProxyName, device);
                     }
-                }
-                if (phone != null) {
-                    // Vivavoce gia' scollegato ma audio media collegato: stato
-                    // vocali attivo, con riattivazione offerta, niente errore.
-                    activateVocali(activity, phone, true);
-                } else {
-                    failDisconnect(activity, null, -1, -1,
-                            "Nessun telefono collegato: né in vivavoce (" + hfpProxyName
-                                    + ") né in audio media (A2DP).\n"
-                                    + "Controlla che il telefono sia collegato "
-                                    + "all'autoradio, poi riprova.");
+                }, VERIFY_DELAY_MS);
+            } else if (retriesLeft > 0) {
+                // Il telefono si sta collegando: il vivavoce puo' arrivare dopo
+                // l'audio media. Qualche riprova spaziata, poi si resta in attesa.
+                working = false;
+                real = Real.NO_PHONE;
+                notifyListener();
+                handler.postDelayed(() -> {
+                    if (preferenceEnabled() && !working
+                            && real != Real.HFP_OFF_A2DP_ON) {
+                        applyDisconnect(null, false, retriesLeft - 1);
+                    }
+                }, RETRY_DELAY_MS);
+            } else {
+                // Nessun telefono: preferenza salvata, applicata al collegamento.
+                working = false;
+                savePreference(true);
+                real = Real.NO_PHONE;
+                notifyListener();
+                if (userToggle) {
+                    toast("Impostazione salvata: in attesa del telefono, verrà "
+                            + "applicata al collegamento.");
                 }
             }
         });
     }
 
-    private void activateVocali(Activity activity, BluetoothDevice device, boolean alreadyOff) {
-        deviceAddress = safeAddress(device);
-        deviceName = safeName(device);
-        deadlineMs = System.currentTimeMillis() + AUTO_RESTORE_MS;
-        state = State.VOCALI;
-        restoring = false;
-        prefs.edit()
-                .putBoolean(K_ACTIVE, true)
-                .putLong(K_DEADLINE, deadlineMs)
-                .putString(K_ADDRESS, deviceAddress)
-                .putString(K_NAME, deviceName)
-                .commit();
-        lastDiagnostic = null;
-        startTick();
+    private void succeedDisconnect(boolean userToggle, BluetoothDevice device, String warning) {
+        working = false;
+        savePreference(true);
+        prefs.edit().putBoolean(K_PENDING_RESTORE, false).commit();
+        rememberDevice(device);
+        real = Real.HFP_OFF_A2DP_ON;
+        saveDiagnostic(warning);
         notifyListener();
-        toast(alreadyOff
-                ? "Vocali già attivi: vivavoce già scollegato, audio media collegato."
-                : "Vocali attivi: microfono telefono. Vivavoce riattivato tra 5 minuti.");
-        if (!showOverlayIfAllowed()) {
-            askOverlayPermission(activity);
+        if (userToggle) {
+            toast("Chiamate disattivate: solo musica Bluetooth. "
+                    + "I vocali usano il microfono del telefono.");
         }
     }
 
-    private void failDisconnect(Activity activity, BluetoothDevice device,
+    private void failDisconnect(boolean userToggle, BluetoothDevice device,
                                 int before, int after, String detail) {
-        state = State.VIVAVOCE;
-        restoring = false;
-        notifyListener();
+        working = false;
+        if (userToggle) {
+            // Bloccato dal sistema: l'interruttore torna indietro.
+            savePreference(false);
+        }
+        // Se era un'applicazione automatica (avvio/collegamento) la preferenza
+        // resta attiva e la diagnostica spiega perche' non e' riuscita.
+        real = after == profileConstant("STATE_CONNECTED", 2)
+                ? Real.HFP_CONNECTED : Real.UNKNOWN;
         StringBuilder text = new StringBuilder();
         if (device != null) text.append("Telefono: ").append(safeName(device)).append('\n');
         if (before >= 0) {
@@ -451,95 +536,191 @@ public final class Vocali {
             text.append("Stato vivavoce dopo: ").append(stateName(after)).append('\n');
         }
         text.append(detail);
-        lastDiagnostic = text.toString();
-        showDiagnostic(activity, "Vocali non attivati", lastDiagnostic);
+        saveDiagnostic(text.toString());
+        notifyListener();
+        if (userToggle) {
+            toast("Non riuscito: il sistema ha bloccato lo scollegamento. "
+                    + "Diagnostica nelle impostazioni, sezione Telefono Bluetooth.");
+        }
     }
 
     // ------------------------------------------------------------------ ripristino HFP
 
-    private void restoreInternal(Activity activity, boolean automatic) {
+    /**
+     * Riattiva il vivavoce. Chiamato solo per spegnimento esplicito
+     * dell'interruttore o per completare uno spegnimento esplicito rimasto
+     * pendente (Bluetooth spento): mai perche' la preferenza risulta spenta.
+     */
+    private void restoreInternal(Activity activity, boolean userToggle) {
         remember(activity);
-        if (state == State.LAVORO) return;
-        BluetoothAdapter adapter = adapter();
-        if (adapter == null || !safeIsEnabled(adapter)) {
-            lastDiagnostic = "Ripristino vivavoce rimandato: Bluetooth spento o assente. "
-                    + "Riproverò alla prossima apertura dell'app.";
-            toast("Vivavoce non riattivato: Bluetooth spento.");
-            deadlineMs = 0L;
-            prefs.edit().putLong(K_DEADLINE, 0L).commit();
+        if (working) return;
+        if (!hasBluetoothPermission()) {
+            real = Real.NO_PERMISSION;
+            saveDiagnostic("Permesso Bluetooth mancante: il vivavoce non può essere "
+                    + "riattivato finché non lo concedi a questa app.");
             notifyListener();
             return;
         }
-        state = State.LAVORO;
-        restoring = true;
-        handler.removeCallbacks(tick);
-        notifyListener();
-        acquireHfpProxy(adapter, new ProxyCallback() {
-            @Override
-            public void onProxy(Object proxy, String proxyName, String error) {
-                if (proxy == null) {
-                    failRestore(activity, null, -1, -1,
-                            "Profilo vivavoce non disponibile.\n" + error);
-                    return;
-                }
-                BluetoothDevice device = restoreTarget(adapter, proxy);
-                if (device == null) {
-                    // Nessun telefono noto ne' collegato: niente da riattivare.
-                    clearVocali();
-                    toast("Vivavoce: nessun telefono da ricollegare.");
-                    return;
-                }
-                int before = connectionState(proxy, device);
-                if (before == profileConstant("STATE_CONNECTED", 2)) {
-                    clearVocali();
-                    toast("Vivavoce attivo.");
-                    return;
-                }
-                StringBuilder log = new StringBuilder();
-                Attempt policy = call(proxy, "setConnectionPolicy", device,
-                        profileConstant("CONNECTION_POLICY_ALLOWED", 100));
-                log.append("Policy ALLOWED: ").append(policy.describe());
-                Attempt connect = call(proxy, "connect", device);
-                log.append("\nConnect: ").append(connect.describe());
-                handler.postDelayed(() -> verifyRestore(activity, proxy, proxyName, device,
-                        before, log.toString(), true), VERIFY_DELAY_MS);
+        BluetoothAdapter adapter = adapter();
+        if (adapter == null || !safeIsEnabled(adapter)) {
+            // Spegnimento esplicito col Bluetooth spento: preferenza spenta
+            // subito, policy ALLOWED applicata appena il Bluetooth si accende.
+            savePreference(false);
+            prefs.edit().putBoolean(K_PENDING_RESTORE, true).commit();
+            real = Real.BT_OFF;
+            notifyListener();
+            if (userToggle) {
+                toast("Vivavoce verrà riattivato quando il Bluetooth si accende.");
             }
+            return;
+        }
+        working = true;
+        notifyListener();
+        acquireHfpProxy(adapter, (proxy, proxyName, error) -> {
+            if (proxy == null) {
+                failRestore(userToggle, null, -1, -1,
+                        "Profilo vivavoce non disponibile.\n" + error);
+                return;
+            }
+            List<BluetoothDevice> connected = connectedDevices(proxy);
+            if (!connected.isEmpty()) {
+                succeedRestore(userToggle, connected.get(0), true);
+                return;
+            }
+            acquireA2dpProxy(adapter, (a2dp, a2dpName, a2dpError) -> {
+                BluetoothDevice phone = null;
+                if (a2dp != null) {
+                    List<BluetoothDevice> media = connectedDevices(a2dp);
+                    if (!media.isEmpty()) phone = media.get(0);
+                }
+                boolean phonePresent = phone != null;
+                if (phone == null) phone = knownDevice(adapter);
+                if (phone == null) {
+                    // Nessun telefono noto: niente su cui mettere la policy.
+                    working = false;
+                    savePreference(false);
+                    prefs.edit().putBoolean(K_PENDING_RESTORE, false).commit();
+                    real = Real.NO_PHONE;
+                    saveDiagnostic("Vivavoce consentito, ma nessun telefono noto a cui "
+                            + "applicare la policy: se il telefono non si ricollega in "
+                            + "vivavoce, collegalo dalle impostazioni Bluetooth "
+                            + "dell'autoradio.");
+                    notifyListener();
+                    if (userToggle) toast("Chiamate riattivate.");
+                    return;
+                }
+                restoreDevice(userToggle, proxy, proxyName, phone, phonePresent);
+            });
         });
     }
 
-    private void verifyRestore(Activity activity, Object proxy, String proxyName,
+    private void restoreDevice(boolean userToggle, Object proxy, String proxyName,
+                               BluetoothDevice device, boolean phonePresent) {
+        int before = connectionState(proxy, device);
+        StringBuilder log = new StringBuilder();
+        Attempt policy = call(proxy, "setConnectionPolicy", device,
+                profileConstant("CONNECTION_POLICY_ALLOWED", 100));
+        log.append("Policy ALLOWED: ").append(policy.describe());
+        if (!phonePresent) {
+            // Telefono assente: la policy ALLOWED e' la parte che conta, il
+            // collegamento avverra' quando il telefono torna presente.
+            if (policy.ok && !Boolean.FALSE.equals(policy.value)) {
+                working = false;
+                savePreference(false);
+                prefs.edit().putBoolean(K_PENDING_RESTORE, false).commit();
+                rememberDevice(device);
+                real = Real.NO_PHONE;
+                saveDiagnostic(null);
+                notifyListener();
+                if (userToggle) {
+                    toast("Chiamate riattivate: il vivavoce si collegherà "
+                            + "quando il telefono è presente.");
+                }
+            } else {
+                failRestore(userToggle, device, before, before,
+                        "Il sistema non ha accettato la policy ALLOWED (" + proxyName
+                                + ").\n" + log);
+            }
+            return;
+        }
+        Attempt connect = call(proxy, "connect", device);
+        log.append("\nConnect: ").append(connect.describe());
+        handler.postDelayed(() -> verifyRestore(userToggle, proxy, proxyName, device,
+                before, log.toString(), true), VERIFY_DELAY_MS);
+    }
+
+    private void verifyRestore(boolean userToggle, Object proxy, String proxyName,
                                BluetoothDevice device, int before, String log, boolean retry) {
         int after = connectionState(proxy, device);
         if (after == profileConstant("STATE_CONNECTED", 2)) {
-            clearVocali();
-            toast("Vivavoce attivo.");
+            succeedRestore(userToggle, device, false);
             return;
         }
         if (retry && after == profileConstant("STATE_CONNECTING", 1)) {
-            handler.postDelayed(() -> verifyRestore(activity, proxy, proxyName, device,
+            handler.postDelayed(() -> verifyRestore(userToggle, proxy, proxyName, device,
                     before, log, false), 2000L);
             return;
         }
-        failRestore(activity, device, before, after,
+        failRestore(userToggle, device, before, after,
                 "Il vivavoce non si è ricollegato (" + proxyName + ").\n" + log
-                        + "\n\nTocca di nuovo «Riattiva vivavoce» per riprovare; "
-                        + "se il firmware blocca le API nascoste, ricollega il "
-                        + "telefono dalle impostazioni Bluetooth dell'autoradio.");
+                        + "\n\nLa policy è ALLOWED, quindi il sistema può ricollegarlo "
+                        + "da solo; in caso contrario ricollega il telefono dalle "
+                        + "impostazioni Bluetooth dell'autoradio, poi riprova a "
+                        + "spegnere l'interruttore.");
     }
 
-    /** Telefono da ricollegare: quello salvato, altrimenti uno collegato o associato. */
-    private BluetoothDevice restoreTarget(BluetoothAdapter adapter, Object hfpProxy) {
+    private void succeedRestore(boolean userToggle, BluetoothDevice device,
+                                boolean alreadyConnected) {
+        working = false;
+        savePreference(false);
+        prefs.edit().putBoolean(K_PENDING_RESTORE, false).commit();
+        rememberDevice(device);
+        real = Real.HFP_CONNECTED;
+        saveDiagnostic(null);
+        notifyListener();
+        if (userToggle) {
+            toast(alreadyConnected ? "Vivavoce già attivo." : "Vivavoce riattivato.");
+        }
+    }
+
+    private void failRestore(boolean userToggle, BluetoothDevice device,
+                             int before, int after, String detail) {
+        working = false;
+        if (userToggle) {
+            // Riattivazione non verificata: l'interruttore torna acceso, cosi'
+            // lo stato mostrato resta onesto e l'utente puo' riprovare.
+            savePreference(true);
+        }
+        // Un ripristino pendente fallito non viene ritentato in automatico:
+        // potrebbe combattere con l'altra app se nel frattempo l'ha disattivato.
+        prefs.edit().putBoolean(K_PENDING_RESTORE, false).commit();
+        real = after == profileConstant("STATE_DISCONNECTED", 0)
+                ? Real.HFP_OFF_A2DP_ON : Real.UNKNOWN;
+        StringBuilder text = new StringBuilder();
+        if (device != null) text.append("Telefono: ").append(safeName(device)).append('\n');
+        if (before >= 0) {
+            text.append("Stato vivavoce prima: ").append(stateName(before)).append('\n');
+        }
+        if (after >= 0) {
+            text.append("Stato vivavoce dopo: ").append(stateName(after)).append('\n');
+        }
+        text.append(detail);
+        saveDiagnostic(text.toString());
+        notifyListener();
+        if (userToggle) {
+            toast("Vivavoce non riattivato: diagnostica nelle impostazioni, "
+                    + "sezione Telefono Bluetooth.");
+        }
+    }
+
+    /** Telefono noto: quello salvato, altrimenti il primo associato. */
+    private BluetoothDevice knownDevice(BluetoothAdapter adapter) {
         if (deviceAddress != null) {
             try {
                 return adapter.getRemoteDevice(deviceAddress);
             } catch (Exception ignored) {
-                // Indirizzo non valido: si passa ai dispositivi noti.
+                // Indirizzo non valido: si passa ai dispositivi associati.
             }
-        }
-        Attempt connected = call(hfpProxy, "getConnectedDevices");
-        if (connected.ok) {
-            List<BluetoothDevice> devices = deviceList(connected.value);
-            if (!devices.isEmpty()) return devices.get(0);
         }
         try {
             java.util.Set<BluetoothDevice> bonded = adapter.getBondedDevices();
@@ -548,47 +729,6 @@ public final class Vocali {
             // Senza permesso o firmware strano: nessun bersaglio.
         }
         return null;
-    }
-
-    private void failRestore(Activity activity, BluetoothDevice device,
-                             int before, int after, String detail) {
-        // Resta in stato vocali (il vivavoce e' ancora scollegato) ma senza
-        // scadenza: niente loop automatici, riprova l'utente col tasto/pannello.
-        // Lo stato pendente resta salvato: alla prossima apertura si riprova.
-        state = State.VOCALI;
-        restoring = false;
-        deadlineMs = 0L;
-        prefs.edit().putBoolean(K_ACTIVE, true).putLong(K_DEADLINE, 0L).commit();
-        notifyListener();
-        showOverlayIfAllowed();
-        StringBuilder text = new StringBuilder();
-        if (device != null) text.append("Telefono: ").append(safeName(device)).append('\n');
-        if (before >= 0) {
-            text.append("Stato vivavoce prima: ").append(stateName(before)).append('\n');
-        }
-        if (after >= 0) {
-            text.append("Stato vivavoce dopo: ").append(stateName(after)).append('\n');
-        }
-        text.append(detail);
-        lastDiagnostic = text.toString();
-        showDiagnostic(activity, "Vivavoce non riattivato", lastDiagnostic);
-    }
-
-    private void clearVocali() {
-        state = State.VIVAVOCE;
-        restoring = false;
-        deadlineMs = 0L;
-        deviceAddress = null;
-        deviceName = null;
-        handler.removeCallbacks(tick);
-        prefs.edit()
-                .putBoolean(K_ACTIVE, false)
-                .putLong(K_DEADLINE, 0L)
-                .remove(K_ADDRESS)
-                .remove(K_NAME)
-                .commit();
-        hideOverlay();
-        notifyListener();
     }
 
     // ------------------------------------------------------------------ proxy profili Bluetooth
@@ -628,21 +768,17 @@ public final class Vocali {
     /** A2DP_SINK (audio media ricevuto), con ripiego su A2DP. Solo lettura stato. */
     private void acquireA2dpProxy(BluetoothAdapter adapter, ProxyCallback callback) {
         if (a2dpProxy != null) {
-            callback.onProxy(a2dpProxy, a2dpProxyName, null);
+            callback.onProxy(a2dpProxy, "A2DP", null);
             return;
         }
         acquireProxy(adapter, "A2DP_SINK", 11, (proxy, name, error) -> {
             if (proxy != null) {
                 a2dpProxy = proxy;
-                a2dpProxyName = name;
                 callback.onProxy(proxy, name, null);
             } else {
                 acquireProxy(adapter, "A2DP", BluetoothProfile.A2DP,
                         (fallback, fallbackName, fallbackError) -> {
-                            if (fallback != null) {
-                                a2dpProxy = fallback;
-                                a2dpProxyName = fallbackName;
-                            }
+                            if (fallback != null) a2dpProxy = fallback;
                             callback.onProxy(fallback, fallbackName, fallbackError);
                         });
             }
@@ -664,10 +800,13 @@ public final class Vocali {
 
             @Override
             public void onServiceDisconnected(int profile) {
-                if (hfpProxy != null && profile == profileConstant("HEADSET_CLIENT", 16)) {
+                if (profile == profileConstant("HEADSET_CLIENT", 16)
+                        || profile == BluetoothProfile.HEADSET) {
                     hfpProxy = null;
+                    hfpProxyName = null;
                 }
-                if (a2dpProxy != null && profile == profileConstant("A2DP_SINK", 11)) {
+                if (profile == profileConstant("A2DP_SINK", 11)
+                        || profile == BluetoothProfile.A2DP) {
                     a2dpProxy = null;
                 }
             }
@@ -701,6 +840,12 @@ public final class Vocali {
         } catch (Exception e) {
             return fallback;
         }
+    }
+
+    private List<BluetoothDevice> connectedDevices(Object proxy) {
+        Attempt attempt = call(proxy, "getConnectedDevices");
+        if (attempt.ok) return deviceList(attempt.value);
+        return new ArrayList<>();
     }
 
     private int connectionState(Object proxy, BluetoothDevice device) {
@@ -795,173 +940,32 @@ public final class Vocali {
         return new ArrayList<>();
     }
 
-    // ------------------------------------------------------------------ pannello sopra le altre app
-
-    private boolean canDrawOverlay() {
-        try {
-            return Build.VERSION.SDK_INT < Build.VERSION_CODES.M
-                    || Settings.canDrawOverlays(appContext);
-        } catch (Exception e) {
-            return false;
-        }
-    }
-
-    /** Mostra il pannello compatto in alto. False se manca il permesso o fallisce. */
-    private boolean showOverlayIfAllowed() {
-        if (state != State.VOCALI) return false;
-        if (overlayView != null) {
-            updateOverlayText();
-            return true;
-        }
-        if (!canDrawOverlay()) return false;
-        try {
-            LinearLayout panel = new LinearLayout(appContext);
-            panel.setOrientation(LinearLayout.HORIZONTAL);
-            panel.setGravity(Gravity.CENTER_VERTICAL);
-            panel.setPadding(dp(16), dp(10), dp(10), dp(10));
-            GradientDrawable background = new GradientDrawable();
-            background.setShape(GradientDrawable.RECTANGLE);
-            background.setColor(PANEL_FILL);
-            background.setCornerRadius(dp(18));
-            background.setStroke(Math.max(1, dp(2)), PANEL_STROKE);
-            panel.setBackground(background);
-
-            overlayStatus = new TextView(appContext);
-            overlayStatus.setTextColor(TEXT_PRIMARY);
-            overlayStatus.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f);
-            overlayStatus.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-            overlayStatus.setIncludeFontPadding(false);
-            LinearLayout.LayoutParams statusLp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT);
-            statusLp.rightMargin = dp(16);
-            panel.addView(overlayStatus, statusLp);
-
-            TextView restoreKey = new TextView(appContext);
-            restoreKey.setText("Riattiva vivavoce");
-            restoreKey.setTextColor(KEY_TEXT);
-            restoreKey.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f);
-            restoreKey.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-            restoreKey.setGravity(Gravity.CENTER);
-            restoreKey.setPadding(dp(20), dp(14), dp(20), dp(14));
-            GradientDrawable keyBackground = new GradientDrawable();
-            keyBackground.setShape(GradientDrawable.RECTANGLE);
-            keyBackground.setColor(KEY_FILL);
-            keyBackground.setCornerRadius(dp(14));
-            restoreKey.setBackground(keyBackground);
-            restoreKey.setOnClickListener(v -> {
-                if (hasBluetoothPermission()) {
-                    restoreInternal(activity(), false);
-                } else {
-                    toast("Apri l'app e tocca VOCALI ATTIVI per riattivare il vivavoce "
-                            + "(serve il permesso Bluetooth).");
-                }
-            });
-            panel.addView(restoreKey, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT));
-
-            int type = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-                    ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-                    : WindowManager.LayoutParams.TYPE_PHONE;
-            WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
-                    WindowManager.LayoutParams.WRAP_CONTENT,
-                    WindowManager.LayoutParams.WRAP_CONTENT,
-                    type,
-                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                            | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-                    PixelFormat.TRANSLUCENT);
-            lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
-            lp.y = dp(12);
-            WindowManager windows = (WindowManager)
-                    appContext.getSystemService(Context.WINDOW_SERVICE);
-            if (windows == null) return false;
-            windows.addView(panel, lp);
-            overlayView = panel;
-            updateOverlayText();
-            return true;
-        } catch (Exception e) {
-            overlayView = null;
-            overlayStatus = null;
-            lastDiagnostic = "Pannello sopra le altre app non mostrato: " + describe(e)
-                    + "\nStato e ripristino restano gestibili dal tasto VOCALI in-app.";
-            return false;
-        }
-    }
-
-    private void updateOverlayText() {
-        if (overlayStatus == null) return;
-        String text = "Vocali attivi: microfono telefono";
-        if (deadlineMs > 0) {
-            text += "\nVivavoce tra " + remainingText();
-        }
-        if (!text.equals(overlayStatus.getText().toString())) {
-            overlayStatus.setText(text);
-        }
-    }
-
-    private void hideOverlay() {
-        if (overlayView == null) return;
-        try {
-            WindowManager windows = (WindowManager)
-                    appContext.getSystemService(Context.WINDOW_SERVICE);
-            if (windows != null) windows.removeViewImmediate(overlayView);
-        } catch (Exception ignored) {
-            // Gia' rimosso o permesso revocato: niente da fare.
-        }
-        overlayView = null;
-        overlayStatus = null;
-    }
-
-    /** Richiesta chiara del permesso pannello, una sola volta, senza bloccare i vocali. */
-    private void askOverlayPermission(Activity activity) {
-        if (prefs.getBoolean(K_OVERLAY_ASKED, false)) {
-            toast("Vocali attivi. Per riattivare il vivavoce tocca VOCALI ATTIVI nell'app.");
-            return;
-        }
-        prefs.edit().putBoolean(K_OVERLAY_ASKED, true).commit();
-        if (activity == null || activity.isFinishing()) {
-            toast("Vocali attivi. Per riattivare il vivavoce tocca VOCALI ATTIVI nell'app.");
-            return;
-        }
-        new AlertDialog.Builder(activity)
-                .setTitle("Vocali attivi: microfono telefono")
-                .setMessage("Il vivavoce è scollegato e si riattiva da solo tra 5 minuti, "
-                        + "oppure toccando VOCALI ATTIVI in questa app.\n\n"
-                        + "Vuoi anche un pannello sopra le altre app (per esempio sopra "
-                        + "WhatsApp) con stato e tasto «Riattiva vivavoce»? Serve il "
-                        + "permesso «visualizza sopra le altre app».")
-                .setPositiveButton("Consenti pannello",
-                        (dialog, which) -> openOverlaySettings(activity))
-                .setNegativeButton("Non ora", null)
-                .show();
-    }
-
-    private void openOverlaySettings(Activity activity) {
-        try {
-            activity.startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                    Uri.parse("package:" + appContext.getPackageName())));
-        } catch (Exception e) {
-            try {
-                activity.startActivity(
-                        new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION));
-            } catch (Exception ignored) {
-                toast("Impostazioni pannello non disponibili su questa autoradio.");
-            }
-        }
-    }
-
     // ------------------------------------------------------------------ utilita'
 
-    private void startTick() {
-        handler.removeCallbacks(tick);
-        handler.postDelayed(tick, 1000L);
+    private void savePreference(boolean enabled) {
+        // Scrittura sincrona: l'autoradio puo' spegnersi in qualsiasi momento.
+        prefs.edit().putBoolean(K_HFP_OFF, enabled).commit();
     }
 
-    private String remainingText() {
-        long remaining = Math.max(0L, deadlineMs - System.currentTimeMillis());
-        long seconds = (remaining + 999L) / 1000L;
-        return String.format(Locale.ITALY, "%d:%02d", seconds / 60L, seconds % 60L);
+    private void saveDiagnostic(String diagnostic) {
+        lastDiagnostic = diagnostic;
+        SharedPreferences.Editor editor = prefs.edit();
+        if (diagnostic == null) {
+            editor.remove(K_DIAGNOSTIC);
+        } else {
+            editor.putString(K_DIAGNOSTIC, diagnostic);
+        }
+        editor.commit();
+    }
+
+    private void rememberDevice(BluetoothDevice device) {
+        if (device == null) return;
+        deviceAddress = safeAddress(device);
+        deviceName = safeName(device);
+        prefs.edit()
+                .putString(K_ADDRESS, deviceAddress)
+                .putString(K_NAME, deviceName)
+                .commit();
     }
 
     private boolean hasBluetoothPermission() {
@@ -1022,33 +1026,10 @@ public final class Vocali {
 
     private void notifyListener() {
         Listener current = listener;
-        if (current != null) current.onVocaliStateChanged();
+        if (current != null) handler.post(current::onVocaliStateChanged);
     }
 
     private void toast(String message) {
         handler.post(() -> Toast.makeText(appContext, message, Toast.LENGTH_LONG).show());
-    }
-
-    private void showDiagnostic(Activity activity, String title, String message) {
-        Activity target = activity != null && !activity.isFinishing() ? activity : activity();
-        if (target == null) {
-            toast(title + ": " + message);
-            return;
-        }
-        handler.post(() -> {
-            if (target.isFinishing()) {
-                toast(title + ": " + message);
-                return;
-            }
-            new AlertDialog.Builder(target)
-                    .setTitle(title)
-                    .setMessage(message)
-                    .setPositiveButton("Ho capito", null)
-                    .show();
-        });
-    }
-
-    private int dp(float value) {
-        return Math.round(value * appContext.getResources().getDisplayMetrics().density);
     }
 }

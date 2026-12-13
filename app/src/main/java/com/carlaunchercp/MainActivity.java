@@ -83,7 +83,6 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
     private CanBusReader canBus;
     private CallWatch callWatch;
     private Vocali vocali;
-    private TextView vocaliButton;
 
     private float maxSpeed = 0f;
     private boolean hasFix = false;
@@ -225,11 +224,10 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         theme = ThemePalette.byId(prefs.themeId());
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         vocali = Vocali.get(this);
-        vocali.setListener(this::refreshVocaliButton);
         buildUi();
-        // Ripristino vivavoce rimasto pendente da una chiusura precedente.
-        vocali.checkPendingOnStart(this);
-        refreshVocaliButton();
+        // Interruttore persistente "Disattiva chiamate" delle impostazioni:
+        // se attivo, il vivavoce viene scollegato anche a questo avvio.
+        vocali.applyOnStart(this);
         speedometer = new Speedometer(this, this, prefs);
         canBus = new CanBusReader(this, this);
         callWatch = new CallWatch(this, theme);
@@ -251,7 +249,6 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         // Re-checks the setting and its permissions: the driver may have just granted them.
         if (callWatch != null) callWatch.start();
         CallWatch.launcherShown();
-        if (vocali != null) vocali.onAppResume(this);
         askPhoneAccess();
         applyImmersive();
         resumed = true;
@@ -261,6 +258,11 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         long pausedFor = pausedAtElapsed == 0L ? 0L
                 : SystemClock.elapsedRealtime() - pausedAtElapsed;
         if (firstResume || pausedFor >= RESUME_LONG_PAUSE_MS) scheduleResume();
+        // Ritorno dopo la sospensione a auto spenta: come un nuovo avvio,
+        // riapplica l'interruttore "Disattiva chiamate" se attivo.
+        if (!firstResume && pausedFor >= RESUME_LONG_PAUSE_MS && vocali != null) {
+            vocali.applyOnStart(this);
+        }
         firstResume = false;
     }
 
@@ -283,7 +285,8 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
     @Override
     protected void onDestroy() {
         stopResume();
-        if (vocali != null) vocali.onAppDestroy(this);
+        // Niente ripristino alla chiusura: l'interruttore "Disattiva chiamate"
+        // e' persistente e resta finche' l'utente non lo spegne.
         super.onDestroy();
         // The call screen is anchored to this activity's windows.
         if (callWatch != null) callWatch.stop();
@@ -296,6 +299,7 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         // Arrivo dal ricevitore di boot: e' un'accensione, la traccia deve ripartire.
         if (intent != null && intent.getBooleanExtra(BootReceiver.EXTRA_AUTO_RESUME, false)) {
             scheduleResume();
+            if (vocali != null) vocali.applyOnStart(this);
         }
     }
 
@@ -509,14 +513,6 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         // key to the Android settings, which the firmware otherwise hides. Mute is still one
         // swipe away on the volume slider (level 0 shows MUTED) and power has its own key on
         // the unit.
-        // Tasto VOCALI: scollega solo il vivavoce (HFP) cosi' i vocali WhatsApp
-        // usano il microfono del telefono; l'audio media resta collegato.
-        vocaliButton = buildVocaliButton();
-        LinearLayout.LayoutParams vocaliLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(this, 54));
-        vocaliLp.rightMargin = Ui.dp(this, 12);
-        header.addView(vocaliButton, vocaliLp);
-
         View settingsButton = roundButton(R.drawable.ic_settings, 0, v -> openSystemSettings());
         LinearLayout.LayoutParams settingsLp = new LinearLayout.LayoutParams(
                 Ui.dp(this, 54), Ui.dp(this, 54));
@@ -693,44 +689,6 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
             playPauseButton.setContentDescription(getString(mediaPlaying
                     ? R.string.media_pause : R.string.media_play));
         }
-    }
-
-    /**
-     * Tasto grande VOCALI nell'intestazione: alto contrasto come il resto del
-     * restyling, verde pieno quando i vocali sono attivi (con conto alla
-     * rovescia del ripristino automatico). Tocco: attiva/riattiva vivavoce.
-     * Pressione lunga: stato dettagliato e diagnostica.
-     */
-    private TextView buildVocaliButton() {
-        TextView button = Ui.text(this, "VOCALI", landscape ? 25f : 22f,
-                0xFFF7FAFF, Ui.displayBold(this));
-        button.setGravity(Gravity.CENTER);
-        button.setLetterSpacing(0.06f);
-        button.setPadding(Ui.dp(this, 22), 0, Ui.dp(this, 22), 0);
-        button.setMinWidth(Ui.dp(this, landscape ? 168 : 150));
-        button.setClickable(true);
-        button.setOnClickListener(v -> vocali.tap(this));
-        button.setOnLongClickListener(v -> {
-            vocali.showDetails(this);
-            return true;
-        });
-        Ui.pressScale(button);
-        return button;
-    }
-
-    private void refreshVocaliButton() {
-        if (vocaliButton == null || vocali == null) return;
-        vocaliButton.setText(vocali.buttonLabel());
-        if (vocali.isVocaliActive()) {
-            vocaliButton.setTextColor(0xFF06130B);
-            vocaliButton.setBackground(Ui.card(this, 0xFF2ECC71, 0xFF1DB954, 999f,
-                    0xFF7DFFB0, 2f, 0x33000000));
-        } else {
-            vocaliButton.setTextColor(0xFFF7FAFF);
-            vocaliButton.setBackground(Ui.card(this, Ui.CARD_TOP, Ui.CARD_BOTTOM, 999f,
-                    theme.accent, 2f, theme.withAlpha(0x55)));
-        }
-        vocaliButton.setContentDescription(vocali.statusText());
     }
 
     private View roundButton(int iconRes, int tint, View.OnClickListener listener) {

@@ -79,6 +79,10 @@
     <string name="resume_hint">Se attivo, all\'avvio il launcher riprende la traccia che stava suonando, oppure riapre l\'ultima app audio, invece di restare muto.</string>
     <string name="call_title">Schermata di chiamata</string>
     <string name="call_hint">Se attivo, durante una chiamata il launcher apre una schermata intera: nome o numero al centro, la traccia in pausa sul lato, il vivavoce e il tasto grande che chiude la chiamata e riapre la musica. Servono «sopra le altre app» e «accesso alle notifiche»; al primo uso chiede anche i permessi Telefono.</string>
+    <string name="bt_phone_section">TELEFONO BLUETOOTH</string>
+    <string name="bt_hfp_off_title">Disattiva chiamate (solo musica Bluetooth)</string>
+    <string name="bt_hfp_off_hint">Disattiva il canale vivavoce (HFP) dell\'autoradio lasciando attiva la musica Bluetooth: i vocali WhatsApp usano il microfono del telefono. Finché è attivo, le telefonate non vanno in vivavoce sull\'autoradio.</string>
+    <string name="bt_diagnostic_label">Ultima diagnostica:</string>
     <string name="call_unknown">Chiamata</string>
     <string name="call_incoming">Chiamata in arrivo</string>
     <string name="call_active">Chiamata in corso</string>

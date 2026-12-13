@@ -62,21 +62,26 @@ essere letti mentre si guida.
   servono a rispondere e chiudere le chiamate che l'autoradio non annuncia con una notifica.
   Un vocale registrato via Bluetooth usa un altro modo audio e non apre la schermata di
   chiamata.
-- **Tasto VOCALI** — in alto, accanto alle impostazioni. I vocali WhatsApp, col telefono
-  collegato in Bluetooth, passano al vivavoce dell'autoradio (audio mono, microfono
-  dell'autoradio) e molte autoradio non permettono di disattivare quel profilo dalle
-  impostazioni. Tocca **VOCALI**: il launcher prova a scollegare solo il profilo vivavoce
-  (HFP), lasciando attivo l'audio media (A2DP), così i vocali usano microfono e
-  altoparlante del telefono. Il tasto diventa verde (**VOCALI ATTIVI** con conto alla
-  rovescia) e, col permesso «visualizza sopra le altre app», compare un pannello compatto
-  in alto sopra le altre app con stato e tasto **Riattiva vivavoce**. Il vivavoce si
-  riattiva da solo dopo 5 minuti, oppure toccando di nuovo il tasto o il pannello; se
-  l'app viene chiusa coi vocali attivi, il ripristino viene completato alla riapertura.
-  Pressione lunga sul tasto: stato dettagliato e ultima diagnostica. Serve il permesso
-  Bluetooth (chiesto al primo tocco). Attenzione: scollegare il profilo HFP richiede API
-  di sistema che alcuni firmware bloccano alle app normali; in quel caso il launcher lo
-  dice chiaramente con una diagnostica (dispositivo, stato prima/dopo, errore) invece di
-  fingere che abbia funzionato, e l'audio media non viene toccato.
+- **Telefono Bluetooth** — nelle impostazioni (pannello del tema, sezione
+  **TELEFONO BLUETOOTH**) c'è l'interruttore **Disattiva chiamate (solo musica
+  Bluetooth)**. I vocali WhatsApp, col telefono collegato in Bluetooth, passano al
+  vivavoce dell'autoradio (audio mono, microfono dell'autoradio) e molte autoradio
+  non permettono di disattivare quel profilo dalle impostazioni. Con l'interruttore
+  attivo il launcher scollega solo il profilo vivavoce (HFP), lasciando attivo
+  l'audio media (A2DP), così i vocali usano microfono e altoparlante del telefono.
+  È una scelta **persistente**: niente tasto in home, niente pannello e niente
+  timer; resta finché non la spegni, viene riapplicata all'avvio dell'app e, se il
+  telefono non è collegato quando la attivi, al suo collegamento (nelle impostazioni
+  leggi «in attesa del telefono» e lo stato reale del vivavoce). Finché è attiva le
+  telefonate non vanno in vivavoce sull'autoradio; spegnendo l'interruttore il
+  vivavoce viene riattivato e ricollegato. Se l'altra app CP ha disattivato il
+  vivavoce, il launcher non lo riattiva da solo: lo fa solo se spegni tu
+  l'interruttore. Serve il permesso Bluetooth (chiesto quando tocchi
+  l'interruttore). Attenzione: scollegare il profilo HFP richiede API di sistema
+  che alcuni firmware bloccano alle app normali; in quel caso l'interruttore torna
+  indietro e nelle impostazioni trovi una diagnostica (dispositivo, stato
+  prima/dopo, errore) invece di un finto successo, e l'audio media non viene
+  toccato.
 - **Radio FM** — apre l'app radio del tuo autoradio: viene cercata automaticamente fra i
   pacchetti più diffusi, altrimenti la scegli tu e la scelta viene ricordata.
 - **Musica BT** — apre la musica in streaming dal Bluetooth (app di sistema o quella che
@@ -147,7 +152,7 @@ senza passare dal pannello delle impostazioni.
 
 ## Installazione
 
-1. Scarica `CarLauncherCP-1.20.0.apk` dalla sezione **Releases**.
+1. Scarica `CarLauncherCP-1.21.0.apk` dalla sezione **Releases**.
 2. Copiala sul dispositivo (chiavetta USB, ADB, ecc.) e installala, abilitando
    l'installazione da origini sconosciute se richiesto.
 3. Al primo avvio concede il permesso **Posizione** (serve solo per la velocità GPS).
@@ -200,7 +205,8 @@ app/src/main/java/com/carlaunchercp/
   NowPlayingService.java listener delle notifiche multimediali
   MediaSessions.java     lettura del titolo e dell'artista dalla sessione media attiva
   LauncherApp.java       avvio: chiede una volta l'accesso alle notifiche
-  ThemePanel.java        pannello tema, lingua, chiamate e app collegate
+  ThemePanel.java        pannello tema, lingua, chiamate, telefono Bluetooth e app collegate
+  Vocali.java            interruttore persistente vivavoce HFP (solo musica Bluetooth)
   CallWatch.java         schermata di chiamata a tutto schermo, sopra ogni finestra
   CallWatchService.java   legge le notifiche di chiamata dell'autoradio
   PausedAudioView.java   segno animato dell'audio in pausa, nella scheda della traccia

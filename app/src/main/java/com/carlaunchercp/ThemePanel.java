@@ -196,6 +196,80 @@ public final class ThemePanel {
 
         root.addView(divider(activity));
 
+        // Telefono Bluetooth: interruttore persistente che scollega solo il
+        // vivavoce (HFP), lasciando la musica Bluetooth. Niente tasto in home
+        // e niente timer: resta finche' l'utente non lo spegne qui.
+        TextView btSection = Ui.text(activity, activity.getString(R.string.bt_phone_section),
+                14f, 0xFFBEC8D8, Ui.displayBold(activity));
+        btSection.setLetterSpacing(0.2f);
+        LinearLayout.LayoutParams btSectionLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        btSectionLp.topMargin = Ui.dp(activity, 4);
+        root.addView(btSection, btSectionLp);
+
+        final Vocali vocali = Vocali.get(activity);
+        LinearLayout btRow = new LinearLayout(activity);
+        btRow.setOrientation(LinearLayout.HORIZONTAL);
+        btRow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView btTitle = Ui.text(activity, activity.getString(R.string.bt_hfp_off_title),
+                18f, 0xFFE6EBF4, Ui.medium(activity));
+        btRow.addView(btTitle, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        final TextView btOn = pill(activity, current,
+                activity.getString(R.string.resume_on), vocali.preferenceEnabled(), null);
+        final TextView btOff = pill(activity, current,
+                activity.getString(R.string.resume_off), !vocali.preferenceEnabled(), null);
+        btOn.setOnClickListener(v -> vocali.setEnabled(activity, true));
+        btOff.setOnClickListener(v -> vocali.setEnabled(activity, false));
+        LinearLayout.LayoutParams btOffLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        btOffLp.leftMargin = Ui.dp(activity, 8);
+        btRow.addView(btOn);
+        btRow.addView(btOff, btOffLp);
+        root.addView(btRow);
+
+        TextView btHint = Ui.text(activity, activity.getString(R.string.bt_hfp_off_hint),
+                13.5f, 0xFFB8C1D1, Ui.medium(activity));
+        root.addView(btHint);
+
+        final TextView btStatus = Ui.text(activity, vocali.statusText(),
+                14.5f, 0xFFE6EBF4, Ui.medium(activity));
+        LinearLayout.LayoutParams btStatusLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        btStatusLp.topMargin = Ui.dp(activity, 6);
+        root.addView(btStatus, btStatusLp);
+
+        final TextView btDiagnostic = Ui.text(activity, "",
+                13.5f, 0xFFFFC46B, Ui.medium(activity));
+        LinearLayout.LayoutParams btDiagnosticLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        btDiagnosticLp.topMargin = Ui.dp(activity, 6);
+        btDiagnostic.setVisibility(View.GONE);
+        root.addView(btDiagnostic, btDiagnosticLp);
+
+        // Interruttore, stato reale e diagnostica si aggiornano sul posto,
+        // anche quando l'operazione finisce o il sistema la blocca.
+        final Runnable refreshBt = () -> {
+            boolean enabled = vocali.preferenceEnabled();
+            stylePill(btOn, current, enabled);
+            stylePill(btOff, current, !enabled);
+            btStatus.setText(vocali.statusText());
+            String diagnostic = vocali.diagnosticText();
+            if (diagnostic == null || diagnostic.isEmpty()) {
+                btDiagnostic.setVisibility(View.GONE);
+            } else {
+                btDiagnostic.setText(activity.getString(R.string.bt_diagnostic_label)
+                        + "\n" + diagnostic);
+                btDiagnostic.setVisibility(View.VISIBLE);
+            }
+        };
+        vocali.setListener(refreshBt::run);
+        dialog.setOnDismissListener(d -> vocali.setListener(null));
+        refreshBt.run();
+        vocali.refreshState();
+
+        root.addView(divider(activity));
+
         TextView section = Ui.text(activity, activity.getString(R.string.apps_section), 14f,
                 0xFFBEC8D8, Ui.displayBold(activity));
         section.setLetterSpacing(0.2f);

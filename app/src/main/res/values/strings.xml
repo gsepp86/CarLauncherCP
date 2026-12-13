@@ -79,6 +79,10 @@
     <string name="resume_hint">When on, the launcher resumes the track that was playing, or reopens the last audio app, without staying silent at boot.</string>
     <string name="call_title">Call screen</string>
     <string name="call_hint">When on, a call opens a screen of its own: the name or number in the middle, the paused track at the side, the speaker and the big key that hangs up and reopens the music. Needs \"display over other apps\" and \"access notifications\"; on first use it also asks for the Phone permissions.</string>
+    <string name="bt_phone_section">BLUETOOTH PHONE</string>
+    <string name="bt_hfp_off_title">Disable calls (Bluetooth music only)</string>
+    <string name="bt_hfp_off_hint">Turns off the head unit hands-free channel (HFP) while keeping Bluetooth music on: WhatsApp voice messages use the phone microphone. While it is on, phone calls do not go through the head unit hands-free.</string>
+    <string name="bt_diagnostic_label">Last diagnostic:</string>
     <string name="call_unknown">Call</string>
     <string name="call_incoming">Incoming call</string>
     <string name="call_active">Call in progress</string>
