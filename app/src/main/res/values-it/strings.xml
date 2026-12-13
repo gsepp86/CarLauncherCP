@@ -82,6 +82,8 @@
     <string name="bt_phone_section">TELEFONO BLUETOOTH</string>
     <string name="bt_hfp_off_title">Disattiva chiamate (solo musica Bluetooth)</string>
     <string name="bt_hfp_off_hint">Disattiva il canale vivavoce (HFP) dell\'autoradio lasciando attiva la musica Bluetooth: i vocali WhatsApp usano il microfono del telefono. Finché è attivo, le telefonate non vanno in vivavoce sull\'autoradio.</string>
+    <string name="bt_audio_title">Audio telefono nelle casse</string>
+    <string name="bt_audio_hint">Quando il telefono riproduce un vocale o audio Bluetooth, l\'autoradio passa da sola alla sorgente Bluetooth e poi torna indietro.</string>
     <string name="bt_diagnostic_label">Ultima diagnostica:</string>
     <string name="call_unknown">Chiamata</string>
     <string name="call_incoming">Chiamata in arrivo</string>

@@ -19,6 +19,9 @@ public class LauncherApp extends Application implements Application.ActivityLife
     public void onCreate() {
         super.onCreate();
         registerActivityLifecycleCallbacks(this);
+        // "Audio telefono nelle casse": l'ascolto parte col processo, cosi'
+        // funziona anche se il launcher non e' la schermata in primo piano.
+        BtAudio.get(this).start(null);
     }
 
     @Override

@@ -82,6 +82,25 @@ essere letti mentre si guida.
   indietro e nelle impostazioni trovi una diagnostica (dispositivo, stato
   prima/dopo, errore) invece di un finto successo, e l'audio media non viene
   toccato.
+- **Audio telefono nelle casse** — sempre nelle impostazioni, sezione
+  **TELEFONO BLUETOOTH**, sotto l'interruttore qui sopra, c'è **Audio telefono
+  nelle casse** (attivo di serie, si può spegnere): quando il telefono
+  riproduce un vocale o audio Bluetooth, l'autoradio passa da sola alla
+  sorgente Bluetooth e poi torna indietro. Serve proprio col vivavoce
+  disattivato: i vocali arrivano sul canale musica (A2DP) e senza questo
+  passaggio si sentirebbero solo se sei già sulla sorgente Bluetooth. Il
+  rilevamento usa l'evento di riproduzione A2DP del sistema, la sessione media
+  dell'app Bluetooth e un controllo leggero ogni 3 secondi; la sorgente
+  Bluetooth viene individuata da sola (app **Musica BT** configurata o app
+  Bluetooth di sistema). A fine audio, dopo qualche secondo di silenzio, torna
+  il launcher; se torni tu a mano durante il vocale non forza nulla, e sulla
+  sorgente Bluetooth compare solo una piccola pillola **Audio telefono • Torna**
+  in basso. Durante una chiamata non commuta. Se anche CarPlayer ha la stessa
+  funzione attiva, una sola delle due app gestisce il passaggio (vince quella
+  in primo piano): niente doppi cambi sorgente. Nelle impostazioni trovi stato,
+  ultimo evento rilevato, sorgente trovata ed esito: se il firmware blocca
+  rilevamento o cambio sorgente a un'app normale, la diagnostica lo dice invece
+  di fingere un successo.
 - **Radio FM** — apre l'app radio del tuo autoradio: viene cercata automaticamente fra i
   pacchetti più diffusi, altrimenti la scegli tu e la scelta viene ricordata.
 - **Musica BT** — apre la musica in streaming dal Bluetooth (app di sistema o quella che
@@ -152,7 +171,7 @@ senza passare dal pannello delle impostazioni.
 
 ## Installazione
 
-1. Scarica `CarLauncherCP-1.21.0.apk` dalla sezione **Releases**.
+1. Scarica `CarLauncherCP-1.22.0.apk` dalla sezione **Releases**.
 2. Copiala sul dispositivo (chiavetta USB, ADB, ecc.) e installala, abilitando
    l'installazione da origini sconosciute se richiesto.
 3. Al primo avvio concede il permesso **Posizione** (serve solo per la velocità GPS).
@@ -207,6 +226,7 @@ app/src/main/java/com/carlaunchercp/
   LauncherApp.java       avvio: chiede una volta l'accesso alle notifiche
   ThemePanel.java        pannello tema, lingua, chiamate, telefono Bluetooth e app collegate
   Vocali.java            interruttore persistente vivavoce HFP (solo musica Bluetooth)
+  BtAudio.java           audio telefono nelle casse: sorgente Bluetooth automatica e ritorno
   CallWatch.java         schermata di chiamata a tutto schermo, sopra ogni finestra
   CallWatchService.java   legge le notifiche di chiamata dell'autoradio
   PausedAudioView.java   segno animato dell'audio in pausa, nella scheda della traccia

@@ -264,9 +264,76 @@ public final class ThemePanel {
             }
         };
         vocali.setListener(refreshBt::run);
-        dialog.setOnDismissListener(d -> vocali.setListener(null));
         refreshBt.run();
         vocali.refreshState();
+
+        // Audio telefono nelle casse: quando il telefono riproduce un vocale
+        // o audio Bluetooth, l'autoradio passa da sola alla sorgente
+        // Bluetooth e poi torna indietro. Attivo di serie, stessa sezione e
+        // stesse pillole SÌ/NO dell'interruttore qui sopra.
+        final BtAudio btAudio = BtAudio.get(activity);
+        LinearLayout btAudioRow = new LinearLayout(activity);
+        btAudioRow.setOrientation(LinearLayout.HORIZONTAL);
+        btAudioRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams btAudioRowLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        btAudioRowLp.topMargin = Ui.dp(activity, 14);
+        TextView btAudioTitle = Ui.text(activity, activity.getString(R.string.bt_audio_title),
+                18f, 0xFFE6EBF4, Ui.medium(activity));
+        btAudioRow.addView(btAudioTitle, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        final TextView btAudioOn = pill(activity, current,
+                activity.getString(R.string.resume_on), btAudio.preferenceEnabled(), null);
+        final TextView btAudioOff = pill(activity, current,
+                activity.getString(R.string.resume_off), !btAudio.preferenceEnabled(), null);
+        btAudioOn.setOnClickListener(v -> btAudio.setEnabled(activity, true));
+        btAudioOff.setOnClickListener(v -> btAudio.setEnabled(activity, false));
+        LinearLayout.LayoutParams btAudioOffLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        btAudioOffLp.leftMargin = Ui.dp(activity, 8);
+        btAudioRow.addView(btAudioOn);
+        btAudioRow.addView(btAudioOff, btAudioOffLp);
+        root.addView(btAudioRow, btAudioRowLp);
+
+        TextView btAudioHint = Ui.text(activity, activity.getString(R.string.bt_audio_hint),
+                13.5f, 0xFFB8C1D1, Ui.medium(activity));
+        root.addView(btAudioHint);
+
+        final TextView btAudioStatus = Ui.text(activity, btAudio.statusText(),
+                14.5f, 0xFFE6EBF4, Ui.medium(activity));
+        LinearLayout.LayoutParams btAudioStatusLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        btAudioStatusLp.topMargin = Ui.dp(activity, 6);
+        root.addView(btAudioStatus, btAudioStatusLp);
+
+        final TextView btAudioDiagnostic = Ui.text(activity, "",
+                13.5f, 0xFFFFC46B, Ui.medium(activity));
+        LinearLayout.LayoutParams btAudioDiagnosticLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        btAudioDiagnosticLp.topMargin = Ui.dp(activity, 6);
+        btAudioDiagnostic.setVisibility(View.GONE);
+        root.addView(btAudioDiagnostic, btAudioDiagnosticLp);
+
+        final Runnable refreshBtAudio = () -> {
+            boolean enabled = btAudio.preferenceEnabled();
+            stylePill(btAudioOn, current, enabled);
+            stylePill(btAudioOff, current, !enabled);
+            btAudioStatus.setText(btAudio.statusText());
+            String diagnostic = btAudio.diagnosticText();
+            if (diagnostic == null || diagnostic.isEmpty()) {
+                btAudioDiagnostic.setVisibility(View.GONE);
+            } else {
+                btAudioDiagnostic.setText(activity.getString(R.string.bt_diagnostic_label)
+                        + "\n" + diagnostic);
+                btAudioDiagnostic.setVisibility(View.VISIBLE);
+            }
+        };
+        btAudio.setListener(refreshBtAudio::run);
+        dialog.setOnDismissListener(d -> {
+            vocali.setListener(null);
+            btAudio.setListener(null);
+        });
+        refreshBtAudio.run();
 
         root.addView(divider(activity));
 

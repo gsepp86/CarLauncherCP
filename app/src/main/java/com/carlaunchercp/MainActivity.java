@@ -83,6 +83,7 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
     private CanBusReader canBus;
     private CallWatch callWatch;
     private Vocali vocali;
+    private BtAudio btAudio;
 
     private float maxSpeed = 0f;
     private boolean hasFix = false;
@@ -224,10 +225,14 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         theme = ThemePalette.byId(prefs.themeId());
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         vocali = Vocali.get(this);
+        btAudio = BtAudio.get(this);
         buildUi();
         // Interruttore persistente "Disattiva chiamate" delle impostazioni:
         // se attivo, il vivavoce viene scollegato anche a questo avvio.
         vocali.applyOnStart(this);
+        // "Audio telefono nelle casse": ascolto dell'audio Bluetooth del
+        // telefono per passare alla sorgente Bluetooth e tornare indietro.
+        btAudio.start(this);
         speedometer = new Speedometer(this, this, prefs);
         canBus = new CanBusReader(this, this);
         callWatch = new CallWatch(this, theme);
@@ -249,6 +254,7 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         // Re-checks the setting and its permissions: the driver may have just granted them.
         if (callWatch != null) callWatch.start();
         CallWatch.launcherShown();
+        if (btAudio != null) btAudio.onLauncherResumed(this);
         askPhoneAccess();
         applyImmersive();
         resumed = true;
@@ -277,6 +283,7 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         // il launcher, ed e' proprio dopo quell'apertura che serve mandare il play.
         pausedAtElapsed = SystemClock.elapsedRealtime();
         resumed = false;
+        if (btAudio != null) btAudio.onLauncherPaused();
         if (clockBars != null) clockBars.setRunning(false);
         unregisterVolumeObserver();
         canBus.stop();
@@ -1345,6 +1352,9 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (vocali != null && vocali.onRequestPermissionsResult(requestCode, grantResults)) {
+            return;
+        }
+        if (btAudio != null && btAudio.onRequestPermissionsResult(requestCode, grantResults)) {
             return;
         }
         if (requestCode != 41) return;

@@ -1,0 +1,1142 @@
+package com.carlaunchercp;
+
+import android.app.Activity;
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothDevice;
+import android.bluetooth.BluetoothManager;
+import android.bluetooth.BluetoothProfile;
+import android.content.BroadcastReceiver;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.graphics.PixelFormat;
+import android.media.AudioManager;
+import android.media.session.MediaController;
+import android.media.session.MediaSessionManager;
+import android.media.session.PlaybackState;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.PowerManager;
+import android.os.SystemClock;
+import android.provider.Settings;
+import android.telephony.TelephonyManager;
+import android.view.Gravity;
+import android.view.View;
+import android.view.WindowManager;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.lang.ref.WeakReference;
+import java.lang.reflect.Field;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * Interruttore "Audio telefono nelle casse" delle impostazioni, sezione
+ * TELEFONO BLUETOOTH. Attivo di serie, persistente, disattivabile.
+ *
+ * <p>Problema: con il vivavoce (HFP) disattivato dall'altro interruttore, i
+ * vocali WhatsApp arrivano sul canale musica Bluetooth (A2DP) e si sentono
+ * nelle casse solo se l'autoradio e' gia' sulla sorgente Bluetooth. Qui si
+ * rileva l'inizio della riproduzione A2DP dal telefono, si passa alla
+ * sorgente/app Bluetooth audio di sistema e, a fine audio (2,5 secondi di
+ * silenzio), si torna al launcher. Se l'utente torna a mano al launcher
+ * durante il vocale, non si forza nulla e non si ricommutta finche' quell'audio
+ * non finisce.</p>
+ *
+ * <p>Rilevamento (niente permessi di sistema, niente polling pesante), in
+ * ordine di affidabilita':</p>
+ * <ol>
+ *   <li>broadcast di stato riproduzione del profilo ricevente A2DP_SINK
+ *       ({@code android.bluetooth.a2dp-sink.profile.action.PLAYING_STATE_CHANGED},
+ *       con ripiego sulla variante A2DP) — e' il segnale esatto "il telefono
+ *       sta riproducendo verso l'autoradio"; alcuni firmware pero' lo
+ *       consegnano solo alle app di sistema;</li>
+ *   <li>sessione media dell'app Bluetooth di sistema (AVRCP controller espone
+ *       una MediaSession, di solito di {@code com.android.bluetooth} o dell'app
+ *       BT del vendor), letta con l'accesso alle notifiche gia' usato per i
+ *       titoli: solo pacchetti chiaramente Bluetooth, mai i player locali;</li>
+ *   <li>rete di sicurezza leggera: ogni 3 secondi, solo a schermo acceso e con
+ *       la funzione attiva, una lettura {@code isA2dpPlaying} sul proxy
+ *       A2DP_SINK via reflection. Una sola chiamata, nessun ciclo stretto:
+ *       copre i firmware che non consegnano il broadcast alle app normali.</li>
+ * </ol>
+ * <p>L'AudioPlaybackCallback di AudioManager e' stato valutato e scartato come
+ * innesco: dice che qualcosa ha iniziato a suonare ma non distingue l'audio
+ * del telefono da quello locale (radio, player), quindi commuterebbe a vuoto.</p>
+ *
+ * <p>Cambio sorgente: non esiste un comando standard "vai alla sorgente
+ * Bluetooth" per le app normali e nel codice esistente non ci sono riferimenti
+ * a MCU/cambio sorgente (CanBusReader legge solo dati). Si apre quindi l'app
+ * Bluetooth audio individuata a runtime: prima l'app "Musica BT" configurata
+ * nel launcher se e' chiaramente Bluetooth, poi i pacchetti BT noti delle
+ * autoradio Android, poi ricerca per nome/pacchetto fra le app avviabili, e
+ * infine l'app Musica BT configurata comunque sia. Aprire quell'app e' cio'
+ * che sulle autoradio seleziona la sorgente Bluetooth. Se non si trova nulla,
+ * o il firmware blocca l'apertura da background, la diagnostica nelle
+ * impostazioni lo dice chiaro: nessun falso successo.</p>
+ *
+ * <p>Anti-conflitto con l'altra app CP (CarPlayer, stessa funzione e stessa
+ * logica): una sola app gestisce il passaggio. Chi rileva l'audio manda un
+ * broadcast di "claim" e aspetta un attimo prima di commutare: l'app in primo
+ * piano commuta subito (attesa 0), le altre aspettano (launcher 700 ms,
+ * l'altra app 1400 ms) e rinunciano se nel frattempo arriva il claim
+ * dell'altra. Cosi' vince l'app in primo piano; se nessuna delle due lo e'
+ * (es. sorgente radio), vince il launcher, che e' anche la schermata a cui si
+ * torna. Protocollo identico nelle due app:</p>
+ * <ul>
+ *   <li>azione: {@code com.cp.btaudio.CLAIM}</li>
+ *   <li>extra {@code owner}: package dell'app che rivendica</li>
+ *   <li>extra {@code state}: {@code "claim"} oppure {@code "release"}</li>
+ *   <li>extra {@code expires_at}: scadenza del claim in
+ *       {@code SystemClock.elapsedRealtime()} (30 s, rinnovato ogni 12 s
+ *       finche' la commutazione e' attiva)</li>
+ *   <li>extra {@code foreground}: true se chi rivendica era in primo piano</li>
+ * </ul>
+ *
+ * <p>Durante una chiamata HFP attiva non si commuta. L'interruttore HFP
+ * esistente, la schermata di chiamata e la ripresa all'avvio non sono toccati.</p>
+ */
+public final class BtAudio {
+
+    /** Avvisato a ogni cambio di stato (le impostazioni aggiornano testi e diagnostica). */
+    public interface Listener {
+        void onBtAudioStateChanged();
+    }
+
+    /** Richiesta permesso Bluetooth: l'app ospite inoltra il risultato a questa classe. */
+    static final int REQUEST_BLUETOOTH = 772;
+
+    // Protocollo anti-conflitto con l'altra app CP: identico nelle due app.
+    static final String ACTION_CLAIM = "com.cp.btaudio.CLAIM";
+    private static final String EXTRA_OWNER = "owner";
+    private static final String EXTRA_STATE = "state";
+    private static final String EXTRA_EXPIRES_AT = "expires_at";
+    private static final String EXTRA_FOREGROUND = "foreground";
+    private static final String STATE_CLAIM = "claim";
+    private static final String STATE_RELEASE = "release";
+    private static final long CLAIM_TTL_MS = 30_000L;
+    private static final long CLAIM_RENEW_MS = 12_000L;
+    /** Attesa prima di commutare da background: vince l'app in primo piano (0 ms). */
+    private static final long CLAIM_WAIT_LAUNCHER_MS = 700L;
+    private static final long CLAIM_WAIT_OTHER_MS = 1_400L;
+
+    private static final String PERM_BLUETOOTH_CONNECT = "android.permission.BLUETOOTH_CONNECT";
+    /** Silenzio richiesto a fine audio prima di tornare al launcher. */
+    private static final long SILENCE_DEBOUNCE_MS = 2_500L;
+    /** Controllo di sicurezza isA2dpPlaying: leggero, solo a schermo acceso. */
+    private static final long POLL_MS = 3_000L;
+    private static final long VERIFY_MS = 1_800L;
+    private static final long PROXY_TIMEOUT_MS = 4_000L;
+
+    private static final String ACTION_A2DP_SINK_PLAYING =
+            "android.bluetooth.a2dp-sink.profile.action.PLAYING_STATE_CHANGED";
+    private static final String ACTION_A2DP_PLAYING =
+            "android.bluetooth.a2dp.profile.action.PLAYING_STATE_CHANGED";
+    private static final String ACTION_A2DP_SINK_CONNECTION =
+            "android.bluetooth.a2dp-sink.profile.action.CONNECTION_STATE_CHANGED";
+    private static final String ACTION_A2DP_CONNECTION =
+            "android.bluetooth.a2dp.profile.action.CONNECTION_STATE_CHANGED";
+    /** BluetoothA2dp.STATE_PLAYING / BluetoothA2dpSink.STATE_PLAYING. */
+    private static final int BT_STATE_PLAYING = 10;
+
+    /** Pacchetti app Bluetooth audio noti sulle autoradio Android (con schermata avviabile). */
+    private static final String[] KNOWN_BT_PACKAGES = {
+            "com.syu.bt",
+            "com.syu.bluetooth",
+            "com.nwd.bluetooth",
+            "com.ts.bluetooth",
+            "com.dofun.bluetooth",
+            "com.tw.bluetooth",
+            "com.autochips.bluetooth",
+            "com.zqc.bluetooth",
+            "com.hiworld.bluetooth",
+            "com.fyt.bluetooth",
+            "com.topway.bluetooth",
+            "com.junsun.bluetooth",
+            "com.car.bluetooth",
+            "com.mediatek.bluetooth",
+            "com.android.bluetooth"
+    };
+
+    private static final String PREFS_FILE = "bt_audio";
+    private static final String K_ENABLED = "bt_audio_speakers";
+    private static final String K_LAST_EVENT = "bt_audio_last_event";
+    private static final String K_LAST_RESULT = "bt_audio_last_result";
+    private static final String K_TARGET = "bt_audio_target";
+
+    private static BtAudio instance;
+
+    private final Context appContext;
+    private final SharedPreferences prefs;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+
+    private Listener listener;
+    private WeakReference<Activity> activityRef = new WeakReference<>(null);
+    private boolean started;
+    private boolean launcherResumed;
+
+    // Stato della commutazione in corso.
+    private boolean phonePlaying;
+    // Livelli per segnale: la fine di un segnale non deve annullare l'altro
+    // (es. sessione AVRCP in pausa mentre il vocale A2DP sta ancora suonando).
+    private boolean a2dpPlaying;
+    private boolean sessionPlaying;
+    private boolean claimPending;
+    private boolean switchedByUs;
+    private boolean userReturnedManually;
+    private boolean suppressUntilStop;
+    private boolean wasForegroundAtSwitch;
+    private long switchedAtElapsed;
+    private int generation;
+    private String otherClaimOwner;
+    private long otherClaimExpiresAt;
+
+    // Diagnostica onesta per le impostazioni.
+    private String lastEvent;
+    private String lastResult;
+    private String targetDescription;
+
+    // Proxy A2DP_SINK per il controllo di sicurezza, ottenuto una volta.
+    private Object a2dpSinkProxy;
+    private boolean a2dpProxyUnavailable;
+    private long a2dpProxyRetryAt;
+
+    private View overlayPill;
+    private final Map<String, MediaController> watchedSessions = new HashMap<>();
+
+    private final Runnable claimRunnable = this::doClaimAndSwitch;
+    private final Runnable returnRunnable = () -> finishReturn(false);
+    private final Runnable renewRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (!switchedByUs) return;
+            broadcastClaim(STATE_CLAIM);
+            handler.postDelayed(this, CLAIM_RENEW_MS);
+        }
+    };
+    private final Runnable pollRunnable = new Runnable() {
+        @Override
+        public void run() {
+            pollA2dpPlaying();
+            if (preferenceEnabled()) handler.postDelayed(this, POLL_MS);
+        }
+    };
+
+    /** Broadcast A2DP (inizio/fine riproduzione, collegamento) e claim dell'altra app CP. */
+    private final BroadcastReceiver receiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (intent == null || intent.getAction() == null) return;
+            String action = intent.getAction();
+            if (ACTION_CLAIM.equals(action)) {
+                onOtherClaim(intent);
+            } else if (ACTION_A2DP_SINK_PLAYING.equals(action)
+                    || ACTION_A2DP_PLAYING.equals(action)) {
+                int state = intent.getIntExtra(BluetoothProfile.EXTRA_STATE, -1);
+                String source = ACTION_A2DP_SINK_PLAYING.equals(action)
+                        ? "broadcast A2DP sink" : "broadcast A2DP";
+                setPhonePlaying(state == BT_STATE_PLAYING, source, true);
+            } else if (ACTION_A2DP_SINK_CONNECTION.equals(action)
+                    || ACTION_A2DP_CONNECTION.equals(action)) {
+                int state = intent.getIntExtra(BluetoothProfile.EXTRA_STATE, -1);
+                if (state == BluetoothProfile.STATE_DISCONNECTED) {
+                    setPhonePlaying(false, "telefono scollegato", true);
+                    setPhonePlaying(false, "telefono scollegato", false);
+                } else if (state == BluetoothProfile.STATE_CONNECTED) {
+                    handler.postDelayed(BtAudio.this::pollA2dpPlaying, 800L);
+                }
+            }
+        }
+    };
+
+    private BtAudio(Context context) {
+        appContext = context.getApplicationContext();
+        prefs = appContext.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE);
+        lastEvent = prefs.getString(K_LAST_EVENT, null);
+        lastResult = prefs.getString(K_LAST_RESULT, null);
+        targetDescription = prefs.getString(K_TARGET, null);
+    }
+
+    public static synchronized BtAudio get(Context context) {
+        if (instance == null) instance = new BtAudio(context);
+        return instance;
+    }
+
+    public void setListener(Listener listener) {
+        this.listener = listener;
+    }
+
+    /** Avvia l'ascolto (una volta sola). Chiamato all'avvio dell'app e del launcher. */
+    public void start(Activity activity) {
+        remember(activity);
+        if (started) return;
+        started = true;
+        registerReceiver();
+        registerSessionListener();
+        if (preferenceEnabled()) {
+            resolveTarget();
+            handler.postDelayed(pollRunnable, 1_500L);
+        }
+    }
+
+    /** Il launcher e' tornato in primo piano. */
+    public void onLauncherResumed(Activity activity) {
+        remember(activity);
+        launcherResumed = true;
+        if (switchedByUs && SystemClock.elapsedRealtime() - switchedAtElapsed > 1_500L) {
+            // L'utente e' tornato a mano durante il vocale: non forzare nulla
+            // e non ricommutare finche' questo audio non finisce.
+            userReturnedManually = true;
+            suppressUntilStop = true;
+            removeOverlay();
+            handler.removeCallbacks(returnRunnable);
+            saveResult("Sei tornato tu al launcher durante l'audio del telefono: "
+                    + "nessun ritorno forzato, nessuna nuova commutazione finché "
+                    + "questo audio non finisce.");
+            notifyListener();
+        }
+    }
+
+    public void onLauncherPaused() {
+        launcherResumed = false;
+    }
+
+    // ------------------------------------------------------------------ stato per le impostazioni
+
+    /** Preferenza persistente dell'interruttore. Attiva di serie. */
+    public boolean preferenceEnabled() {
+        return prefs.getBoolean(K_ENABLED, true);
+    }
+
+    /** Stato in parole chiare da mostrare sotto l'interruttore. */
+    public String statusText() {
+        if (!preferenceEnabled()) {
+            return "Stato: spento. I vocali si sentono nelle casse solo se sei già "
+                    + "sulla sorgente Bluetooth.";
+        }
+        if (switchedByUs) {
+            return "Stato: audio del telefono in corso, sorgente Bluetooth aperta da qui.";
+        }
+        if (!hasBluetoothPermission()) {
+            return "Stato: attivo, ma manca il permesso Bluetooth a questa app: "
+                    + "tocca SÌ per concederlo, altrimenti il rilevamento può non funzionare.";
+        }
+        String target = targetDescription;
+        return "Stato: in ascolto dell'audio Bluetooth del telefono."
+                + (target == null
+                        ? " Sorgente Bluetooth non ancora individuata."
+                        : " Sorgente Bluetooth: " + target + ".");
+    }
+
+    /** Ultimo evento, sorgente trovata ed esito, per le impostazioni. Puo' essere null. */
+    public String diagnosticText() {
+        StringBuilder text = new StringBuilder();
+        if (lastEvent != null) text.append("Ultimo evento: ").append(lastEvent);
+        if (targetDescription != null) {
+            if (text.length() > 0) text.append('\n');
+            text.append("Sorgente Bluetooth trovata: ").append(targetDescription);
+        }
+        if (lastResult != null) {
+            if (text.length() > 0) text.append('\n');
+            text.append("Esito: ").append(lastResult);
+        }
+        return text.length() == 0 ? null : text.toString();
+    }
+
+    /** L'utente ha cambiato l'interruttore nelle impostazioni. */
+    public void setEnabled(Activity activity, boolean desired) {
+        remember(activity);
+        prefs.edit().putBoolean(K_ENABLED, desired).commit();
+        if (desired) {
+            start(activity);
+            resolveTarget();
+            handler.removeCallbacks(pollRunnable);
+            handler.postDelayed(pollRunnable, 500L);
+            if (!hasBluetoothPermission() && activity != null) {
+                try {
+                    activity.requestPermissions(
+                            new String[]{PERM_BLUETOOTH_CONNECT}, REQUEST_BLUETOOTH);
+                } catch (Exception e) {
+                    saveResult("Non riesco a chiedere il permesso Bluetooth. Errore: "
+                            + describe(e));
+                }
+            }
+            toast("Audio telefono nelle casse: attivo.");
+        } else {
+            handler.removeCallbacks(claimRunnable);
+            handler.removeCallbacks(returnRunnable);
+            handler.removeCallbacks(pollRunnable);
+            claimPending = false;
+            if (switchedByUs) {
+                finishReturn(true);
+            } else {
+                broadcastClaim(STATE_RELEASE);
+                removeOverlay();
+            }
+            suppressUntilStop = false;
+            toast("Audio telefono nelle casse: spento.");
+        }
+        notifyListener();
+    }
+
+    /** L'app ospite inoltra qui onRequestPermissionsResult. True se era nostra. */
+    public boolean onRequestPermissionsResult(int requestCode, int[] grantResults) {
+        if (requestCode != REQUEST_BLUETOOTH) return false;
+        boolean granted = grantResults != null && grantResults.length > 0
+                && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+        if (!granted) {
+            saveResult("Permesso Bluetooth negato: senza, il rilevamento dell'audio "
+                    + "del telefono può non funzionare. Concedilo da Impostazioni > "
+                    + "App > questa app > Autorizzazioni.");
+        } else {
+            a2dpProxyUnavailable = false;
+            handler.removeCallbacks(pollRunnable);
+            if (preferenceEnabled()) handler.postDelayed(pollRunnable, 500L);
+        }
+        notifyListener();
+        return true;
+    }
+
+    // ------------------------------------------------------------------ rilevamento
+
+    private void registerReceiver() {
+        try {
+            IntentFilter filter = new IntentFilter();
+            filter.addAction(ACTION_CLAIM);
+            filter.addAction(ACTION_A2DP_SINK_PLAYING);
+            filter.addAction(ACTION_A2DP_PLAYING);
+            filter.addAction(ACTION_A2DP_SINK_CONNECTION);
+            filter.addAction(ACTION_A2DP_CONNECTION);
+            if (Build.VERSION.SDK_INT >= 33) {
+                appContext.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED);
+            } else {
+                appContext.registerReceiver(receiver, filter);
+            }
+        } catch (Exception e) {
+            saveResult("Ricevitore eventi Bluetooth non registrato: " + describe(e)
+                    + ". Resta il controllo periodico leggero.");
+        }
+    }
+
+    /**
+     * Sessione media dell'app Bluetooth di sistema (AVRCP): segnale secondario,
+     * solo pacchetti chiaramente Bluetooth. Richiede l'accesso alle notifiche
+     * gia' usato per i titoli; senza, il sistema rifiuta e resta il resto.
+     */
+    private void registerSessionListener() {
+        try {
+            MediaSessionManager manager = (MediaSessionManager)
+                    appContext.getSystemService(Context.MEDIA_SESSION_SERVICE);
+            if (manager == null) return;
+            ComponentName listenerComponent =
+                    new ComponentName(appContext, NowPlayingService.class);
+            manager.addOnActiveSessionsChangedListener(
+                    controllers -> watchSessions(controllers), listenerComponent, handler);
+            watchSessions(manager.getActiveSessions(listenerComponent));
+        } catch (Exception ignored) {
+            // Accesso alle notifiche non concesso o firmware che rifiuta:
+            // broadcast A2DP e controllo leggero restano attivi.
+        }
+    }
+
+    private void watchSessions(List<MediaController> controllers) {
+        if (controllers == null) return;
+        for (MediaController controller : controllers) {
+            if (controller == null) continue;
+            String pkg = controller.getPackageName();
+            if (pkg == null || !isBluetoothPackage(pkg) || watchedSessions.containsKey(pkg)) {
+                continue;
+            }
+            watchedSessions.put(pkg, controller);
+            try {
+                controller.registerCallback(new MediaController.Callback() {
+                    @Override
+                    public void onPlaybackStateChanged(PlaybackState state) {
+                        if (state == null) return;
+                        int value = state.getState();
+                        if (value == PlaybackState.STATE_PLAYING
+                                || value == PlaybackState.STATE_BUFFERING) {
+                            setPhonePlaying(true, "sessione media Bluetooth (" + pkg + ")", false);
+                        } else if (value == PlaybackState.STATE_PAUSED
+                                || value == PlaybackState.STATE_STOPPED) {
+                            setPhonePlaying(false, "sessione media Bluetooth (" + pkg + ")", false);
+                        }
+                    }
+                }, handler);
+                PlaybackState state = controller.getPlaybackState();
+                if (state != null && state.getState() == PlaybackState.STATE_PLAYING) {
+                    setPhonePlaying(true, "sessione media Bluetooth (" + pkg + ")", false);
+                }
+            } catch (Exception ignored) {
+                watchedSessions.remove(pkg);
+            }
+        }
+    }
+
+    private static boolean isBluetoothPackage(String pkg) {
+        String lower = pkg.toLowerCase(Locale.ROOT);
+        return lower.contains("bluetooth") || lower.endsWith(".bt") || lower.contains(".bt.");
+    }
+
+    /**
+     * Controllo di sicurezza leggero: una lettura isA2dpPlaying sul proxy
+     * A2DP_SINK ogni 3 secondi, solo a schermo acceso. Copre i firmware che
+     * non consegnano il broadcast alle app normali.
+     */
+    private void pollA2dpPlaying() {
+        if (!preferenceEnabled() || !hasBluetoothPermission()) return;
+        try {
+            PowerManager power = (PowerManager)
+                    appContext.getSystemService(Context.POWER_SERVICE);
+            if (power != null && !power.isInteractive()) return;
+        } catch (Exception ignored) {
+            // Senza lettura schermo si controlla comunque: e' una chiamata sola.
+        }
+        BluetoothAdapter adapter = adapter();
+        if (adapter == null || !safeIsEnabled(adapter)) {
+            if (phonePlaying) setPhonePlaying(false, "Bluetooth spento", true);
+            return;
+        }
+        acquireA2dpSinkProxy(adapter, proxy -> {
+            if (proxy == null) return;
+            List<BluetoothDevice> devices = connectedDevices(proxy);
+            boolean playing = false;
+            for (BluetoothDevice device : devices) {
+                Attempt attempt = call(proxy, "isA2dpPlaying", device);
+                if (attempt.ok && Boolean.TRUE.equals(attempt.value)) {
+                    playing = true;
+                    break;
+                }
+            }
+            // Solo i cambi di stato contano: setPhonePlaying ignora i livelli ripetuti.
+            setPhonePlaying(playing, "controllo A2DP sink", true);
+        });
+    }
+
+    private interface ProxyCallback {
+        void onProxy(Object proxy);
+    }
+
+    private void acquireA2dpSinkProxy(BluetoothAdapter adapter, ProxyCallback callback) {
+        if (a2dpSinkProxy != null) {
+            callback.onProxy(a2dpSinkProxy);
+            return;
+        }
+        if (a2dpProxyUnavailable
+                && SystemClock.elapsedRealtime() < a2dpProxyRetryAt) {
+            callback.onProxy(null);
+            return;
+        }
+        acquireProxy(adapter, "A2DP_SINK", 11, (proxy, error) -> {
+            if (proxy != null) {
+                a2dpSinkProxy = proxy;
+                a2dpProxyUnavailable = false;
+            } else {
+                // Niente ripiego sul profilo A2DP sorgente: li' isA2dpPlaying
+                // parla dell'audio in uscita dall'autoradio, non di quello del
+                // telefono, e un suo "falso" annullerebbe il broadcast.
+                a2dpProxyUnavailable = true;
+                a2dpProxyRetryAt = SystemClock.elapsedRealtime() + 60_000L;
+                saveResult("Profilo A2DP sink non disponibile a un'app normale ("
+                        + error + "): restano broadcast e sessione media "
+                        + "Bluetooth, se il firmware li espone.");
+                notifyListener();
+            }
+            callback.onProxy(proxy);
+        });
+    }
+
+    private interface ProxyResult {
+        void onResult(Object proxy, String error);
+    }
+
+    private void acquireProxy(BluetoothAdapter adapter, String constantName, int fallbackId,
+                              ProxyResult callback) {
+        int profileId = profileConstant(constantName, fallbackId);
+        final boolean[] done = {false};
+        BluetoothProfile.ServiceListener listener = new BluetoothProfile.ServiceListener() {
+            @Override
+            public void onServiceConnected(int profile, BluetoothProfile proxy) {
+                if (done[0]) return;
+                done[0] = true;
+                handler.post(() -> callback.onResult(proxy, null));
+            }
+
+            @Override
+            public void onServiceDisconnected(int profile) {
+                a2dpSinkProxy = null;
+            }
+        };
+        boolean started;
+        try {
+            started = adapter.getProfileProxy(appContext, listener, profileId);
+        } catch (Exception e) {
+            callback.onResult(null, constantName + ": " + describe(e));
+            return;
+        }
+        if (!started) {
+            callback.onResult(null, constantName + ": getProfileProxy false");
+            return;
+        }
+        handler.postDelayed(() -> {
+            if (!done[0]) {
+                done[0] = true;
+                callback.onResult(null, constantName + ": nessuna risposta entro 4 secondi");
+            }
+        }, PROXY_TIMEOUT_MS);
+    }
+
+    // ------------------------------------------------------------------ macchina a stati
+
+    /**
+     * Livello "il telefono sta riproducendo via A2DP", da un segnale preciso:
+     * {@code a2dpSignal} per broadcast/controllo A2DP sink, altrimenti sessione
+     * media Bluetooth. L'audio risulta attivo finche' almeno un segnale lo dice.
+     */
+    private void setPhonePlaying(boolean playing, String source, boolean a2dpSignal) {
+        if (a2dpSignal) a2dpPlaying = playing;
+        else sessionPlaying = playing;
+        playing = a2dpPlaying || sessionPlaying;
+        if (!preferenceEnabled()) {
+            phonePlaying = playing;
+            return;
+        }
+        if (playing == phonePlaying) {
+            // Livello ripetuto (es. controllo periodico): se stiamo gia' sulla
+            // sorgente Bluetooth, annulla un eventuale ritorno in attesa.
+            if (playing && switchedByUs) handler.removeCallbacks(returnRunnable);
+            return;
+        }
+        phonePlaying = playing;
+        saveEvent((playing ? "inizio audio telefono" : "fine audio telefono")
+                + " (" + source + ")");
+        if (playing) {
+            onPhoneAudioStarted(source);
+        } else {
+            onPhoneAudioStopped();
+        }
+        notifyListener();
+    }
+
+    private void onPhoneAudioStarted(String source) {
+        handler.removeCallbacks(returnRunnable);
+        if (switchedByUs) {
+            broadcastClaim(STATE_CLAIM);
+            return;
+        }
+        if (claimPending || suppressUntilStop) return;
+        if (callActive()) {
+            saveResult("Audio telefono rilevato (" + source + ") ma c'è una chiamata "
+                    + "in corso: nessuna commutazione.");
+            return;
+        }
+        if (otherClaimActive()) {
+            saveResult("Audio telefono rilevato (" + source + "): lo gestisce già "
+                    + "l'altra app CP (" + otherClaimOwner + "), qui non commuto.");
+            return;
+        }
+        claimPending = true;
+        long wait = launcherResumed ? 0L
+                : (appContext.getPackageName().contains("launcher")
+                        ? CLAIM_WAIT_LAUNCHER_MS : CLAIM_WAIT_OTHER_MS);
+        handler.postDelayed(claimRunnable, wait);
+    }
+
+    private void onPhoneAudioStopped() {
+        suppressUntilStop = false;
+        if (claimPending) {
+            // Audio finito prima della commutazione: non aprire nulla.
+            handler.removeCallbacks(claimRunnable);
+            claimPending = false;
+            saveResult("Audio telefono finito prima della commutazione: "
+                    + "nessun cambio sorgente.");
+            return;
+        }
+        if (!switchedByUs) return;
+        if (userReturnedManually) {
+            finishReturn(false);
+            return;
+        }
+        // Debounce: torna solo dopo qualche secondo di silenzio, cosi' due
+        // vocali di fila non fanno avanti e indietro.
+        handler.removeCallbacks(returnRunnable);
+        handler.postDelayed(returnRunnable, SILENCE_DEBOUNCE_MS);
+    }
+
+    /** Claim anti-conflitto e apertura della sorgente Bluetooth. */
+    private void doClaimAndSwitch() {
+        claimPending = false;
+        if (!preferenceEnabled() || !phonePlaying || switchedByUs || suppressUntilStop) return;
+        if (callActive()) {
+            saveResult("Chiamata in corso al momento della commutazione: annullata.");
+            notifyListener();
+            return;
+        }
+        if (otherClaimActive()) {
+            saveResult("Lo gestisce già l'altra app CP (" + otherClaimOwner
+                    + "): qui non commuto.");
+            notifyListener();
+            return;
+        }
+        ComponentName target = resolveTarget();
+        if (target == null) {
+            saveResult("Audio telefono rilevato, ma nessuna app/sorgente Bluetooth "
+                    + "trovata su questa autoradio: impossibile commutare da un'app "
+                    + "normale. Scegli l'app Musica BT nelle impostazioni qui sotto.");
+            notifyListener();
+            return;
+        }
+        broadcastClaim(STATE_CLAIM);
+        wasForegroundAtSwitch = launcherResumed;
+        userReturnedManually = false;
+        boolean launched = launchComponent(target);
+        switchedByUs = true;
+        switchedAtElapsed = SystemClock.elapsedRealtime();
+        generation++;
+        final int gen = generation;
+        handler.removeCallbacks(renewRunnable);
+        handler.postDelayed(renewRunnable, CLAIM_RENEW_MS);
+        boolean overlay = showOverlay();
+        saveResult("Audio telefono: aperta la sorgente Bluetooth ("
+                + describeComponent(target) + ")"
+                + (wasForegroundAtSwitch
+                        ? " dal launcher." : " da un'altra schermata.")
+                + (launched ? "" : " L'apertura ha dato errore.")
+                + (overlay ? "" : " Indicazione «Audio telefono» non mostrata: "
+                        + "manca il permesso «sopra le altre app»."));
+        notifyListener();
+        // Verifica onesta: se eravamo in primo piano e restiamo in primo piano,
+        // il firmware ha probabilmente bloccato l'apertura da background.
+        handler.postDelayed(() -> {
+            if (gen != generation || !switchedByUs) return;
+            if (wasForegroundAtSwitch && launcherResumed && !userReturnedManually) {
+                saveResult("Commutazione non riuscita: il launcher è rimasto in primo "
+                        + "piano, il firmware ha bloccato l'apertura della sorgente "
+                        + "Bluetooth (" + describeComponent(target) + ").");
+                notifyListener();
+            }
+        }, VERIFY_MS);
+    }
+
+    /** Ritorno al launcher a fine audio, o immediato dal tasto Torna / spegnimento. */
+    private void finishReturn(boolean immediate) {
+        handler.removeCallbacks(returnRunnable);
+        handler.removeCallbacks(renewRunnable);
+        boolean wasSwitched = switchedByUs;
+        boolean manual = userReturnedManually;
+        switchedByUs = false;
+        userReturnedManually = false;
+        generation++;
+        final int gen = generation;
+        removeOverlay();
+        broadcastClaim(STATE_RELEASE);
+        if (!wasSwitched) return;
+        if (manual && !immediate) {
+            saveResult("Audio telefono finito: eri già tornato tu al launcher, "
+                    + "nessun ritorno forzato.");
+            notifyListener();
+            return;
+        }
+        if (launcherResumed) {
+            saveResult("Audio telefono finito: launcher già in primo piano.");
+            notifyListener();
+            return;
+        }
+        boolean launched = false;
+        try {
+            Intent home = new Intent(appContext, MainActivity.class);
+            home.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                    | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            appContext.startActivity(home);
+            launched = true;
+        } catch (Exception e) {
+            saveResult("Ritorno al launcher non riuscito: " + describe(e));
+        }
+        if (launched) {
+            saveResult("Audio telefono finito: ritorno al launcher richiesto.");
+            handler.postDelayed(() -> {
+                if (gen != generation) return;
+                if (!launcherResumed) {
+                    saveResult("Ritorno al launcher bloccato dal firmware (apertura da "
+                            + "background non consentita): premi Home sull'autoradio. "
+                            + "Con il permesso «sopra le altre app» il ritorno è più "
+                            + "affidabile.");
+                    notifyListener();
+                }
+            }, VERIFY_MS);
+        }
+        notifyListener();
+    }
+
+    /** Tasto Torna sulla piccola indicazione: torna subito e non ricommutta. */
+    private void returnNowFromOverlay() {
+        suppressUntilStop = phonePlaying;
+        finishReturn(true);
+    }
+
+    // ------------------------------------------------------------------ anti-conflitto
+
+    private void broadcastClaim(String state) {
+        try {
+            Intent intent = new Intent(ACTION_CLAIM);
+            intent.putExtra(EXTRA_OWNER, appContext.getPackageName());
+            intent.putExtra(EXTRA_STATE, state);
+            intent.putExtra(EXTRA_EXPIRES_AT,
+                    SystemClock.elapsedRealtime() + CLAIM_TTL_MS);
+            intent.putExtra(EXTRA_FOREGROUND, launcherResumed);
+            appContext.sendBroadcast(intent);
+        } catch (Exception ignored) {
+            // Senza broadcast l'altra app potrebbe commutare anche lei sulla
+            // stessa sorgente: fastidioso ma non un loop.
+        }
+    }
+
+    private void onOtherClaim(Intent intent) {
+        String owner = intent.getStringExtra(EXTRA_OWNER);
+        if (owner == null || owner.equals(appContext.getPackageName())) return;
+        String state = intent.getStringExtra(EXTRA_STATE);
+        if (STATE_RELEASE.equals(state)) {
+            if (owner.equals(otherClaimOwner)) {
+                otherClaimOwner = null;
+                otherClaimExpiresAt = 0L;
+            }
+            return;
+        }
+        if (!STATE_CLAIM.equals(state)) return;
+        otherClaimOwner = owner;
+        otherClaimExpiresAt = intent.getLongExtra(EXTRA_EXPIRES_AT,
+                SystemClock.elapsedRealtime() + CLAIM_TTL_MS);
+        if (claimPending) {
+            // L'altra app (in primo piano, o il launcher) ha rivendicato prima.
+            handler.removeCallbacks(claimRunnable);
+            claimPending = false;
+            saveResult("Audio telefono gestito dall'altra app CP (" + owner
+                    + "): qui non commuto, niente doppio cambio sorgente.");
+            notifyListener();
+        }
+        // Se abbiamo gia' commutato noi, il primo claim vince: si ignora.
+    }
+
+    private boolean otherClaimActive() {
+        return otherClaimOwner != null
+                && SystemClock.elapsedRealtime() < otherClaimExpiresAt;
+    }
+
+    // ------------------------------------------------------------------ sorgente Bluetooth
+
+    /**
+     * Individua l'app/sorgente Bluetooth audio a runtime e aggiorna la
+     * descrizione per la diagnostica. Ordine: app Musica BT configurata se
+     * chiaramente Bluetooth, pacchetti BT noti, ricerca per nome/pacchetto,
+     * app Musica BT configurata comunque sia.
+     */
+    private ComponentName resolveTarget() {
+        Prefs launcherPrefs = new Prefs(appContext);
+        ComponentName configured = ComponentName.unflattenFromString(
+                launcherPrefs.musicTarget() == null ? "" : launcherPrefs.musicTarget());
+        if (configured != null && isInstalled(configured)
+                && looksBluetooth(configured)) {
+            return rememberTarget(configured, "app Musica BT configurata");
+        }
+        for (String pkg : KNOWN_BT_PACKAGES) {
+            if (pkg.equals(appContext.getPackageName())) continue;
+            ComponentName found = launcherComponentOf(pkg);
+            if (found != null) return rememberTarget(found, "app Bluetooth di sistema");
+        }
+        ComponentName searched = searchBluetoothApp();
+        if (searched != null) return rememberTarget(searched, "app Bluetooth trovata");
+        if (configured != null && isInstalled(configured)) {
+            return rememberTarget(configured, "app Musica BT configurata");
+        }
+        targetDescription = null;
+        prefs.edit().remove(K_TARGET).commit();
+        return null;
+    }
+
+    private ComponentName rememberTarget(ComponentName target, String how) {
+        targetDescription = describeComponent(target) + " (" + how + ")";
+        prefs.edit().putString(K_TARGET, targetDescription).commit();
+        return target;
+    }
+
+    private String describeComponent(ComponentName component) {
+        String label = LauncherActions.appLabel(appContext, component.flattenToString());
+        return (label.isEmpty() ? component.getPackageName() : label)
+                + " [" + component.getPackageName() + "]";
+    }
+
+    private boolean looksBluetooth(ComponentName component) {
+        if (isBluetoothPackage(component.getPackageName())) return true;
+        String label = LauncherActions.appLabel(appContext, component.flattenToString())
+                .toLowerCase(Locale.ROOT);
+        return label.contains("bluetooth") || label.contains("musica bt")
+                || label.contains("bt music") || label.equals("bt");
+    }
+
+    private boolean isInstalled(ComponentName component) {
+        try {
+            appContext.getPackageManager().getActivityInfo(component, 0);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private ComponentName launcherComponentOf(String pkg) {
+        try {
+            Intent intent = appContext.getPackageManager().getLaunchIntentForPackage(pkg);
+            return intent == null ? null : intent.getComponent();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private ComponentName searchBluetoothApp() {
+        try {
+            Intent probe = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+            List<ResolveInfo> launchers =
+                    appContext.getPackageManager().queryIntentActivities(probe, 0);
+            for (ResolveInfo info : launchers) {
+                if (info.activityInfo == null) continue;
+                String pkg = info.activityInfo.packageName;
+                if (pkg == null || pkg.equals(appContext.getPackageName())
+                        || pkg.contains("carplayer") || pkg.contains("carlauncher")
+                        || pkg.equals("com.android.settings")) {
+                    continue;
+                }
+                ComponentName component = new ComponentName(pkg, info.activityInfo.name);
+                if (looksBluetooth(component)) return component;
+            }
+        } catch (Exception ignored) {
+            // Query bloccata dal firmware: restano pacchetti noti e app configurata.
+        }
+        return null;
+    }
+
+    private boolean launchComponent(ComponentName component) {
+        try {
+            Intent intent = new Intent(Intent.ACTION_MAIN);
+            intent.addCategory(Intent.CATEGORY_LAUNCHER);
+            intent.setComponent(component);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                    | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+            appContext.startActivity(intent);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    // ------------------------------------------------------------------ indicazione discreta
+
+    /** Piccola pillola in basso «Audio telefono • Torna», mai sul titolo. */
+    private boolean showOverlay() {
+        removeOverlay();
+        if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(appContext)) {
+            return false;
+        }
+        try {
+            TextView pill = Ui.text(appContext, "Audio telefono  •  Torna", 16f,
+                    0xFFF4F7FB, Ui.displayBold(appContext));
+            pill.setGravity(Gravity.CENTER);
+            pill.setPadding(Ui.dp(appContext, 20), Ui.dp(appContext, 10),
+                    Ui.dp(appContext, 20), Ui.dp(appContext, 10));
+            pill.setBackground(Ui.shape(0xE61B2432, 999f, appContext, 0x59FFFFFF, 1.5f));
+            pill.setClickable(true);
+            pill.setOnClickListener(v -> returnNowFromOverlay());
+            WindowManager.LayoutParams params = new WindowManager.LayoutParams(
+                    WindowManager.LayoutParams.WRAP_CONTENT,
+                    WindowManager.LayoutParams.WRAP_CONTENT,
+                    Build.VERSION.SDK_INT >= 26
+                            ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                            : WindowManager.LayoutParams.TYPE_PHONE,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                    PixelFormat.TRANSLUCENT);
+            params.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+            params.y = Ui.dp(appContext, 18);
+            WindowManager windows = (WindowManager)
+                    appContext.getSystemService(Context.WINDOW_SERVICE);
+            if (windows == null) return false;
+            windows.addView(pill, params);
+            overlayPill = pill;
+            return true;
+        } catch (Exception e) {
+            overlayPill = null;
+            return false;
+        }
+    }
+
+    private void removeOverlay() {
+        if (overlayPill == null) return;
+        try {
+            WindowManager windows = (WindowManager)
+                    appContext.getSystemService(Context.WINDOW_SERVICE);
+            if (windows != null) windows.removeView(overlayPill);
+        } catch (Exception ignored) {
+            // Gia' rimossa dal sistema.
+        }
+        overlayPill = null;
+    }
+
+    // ------------------------------------------------------------------ utilita'
+
+    /** Chiamata HFP attiva: modo audio in chiamata o stato telefonico non libero. */
+    private boolean callActive() {
+        try {
+            AudioManager audio = (AudioManager)
+                    appContext.getSystemService(Context.AUDIO_SERVICE);
+            if (audio != null && audio.getMode() == AudioManager.MODE_IN_CALL) return true;
+        } catch (Exception ignored) {
+            // Si prova con lo stato telefonico.
+        }
+        try {
+            TelephonyManager telephony = (TelephonyManager)
+                    appContext.getSystemService(Context.TELEPHONY_SERVICE);
+            return telephony != null
+                    && telephony.getCallState() != TelephonyManager.CALL_STATE_IDLE;
+        } catch (Exception e) {
+            // Senza permesso Telefono o senza telefonia: vale il modo audio.
+            return false;
+        }
+    }
+
+    private void saveEvent(String event) {
+        String time = new SimpleDateFormat("HH:mm:ss", Locale.ITALY).format(new Date());
+        lastEvent = time + " — " + event;
+        prefs.edit().putString(K_LAST_EVENT, lastEvent).commit();
+    }
+
+    private void saveResult(String result) {
+        lastResult = result;
+        SharedPreferences.Editor editor = prefs.edit();
+        if (result == null) editor.remove(K_LAST_RESULT);
+        else editor.putString(K_LAST_RESULT, result);
+        editor.commit();
+    }
+
+    private boolean hasBluetoothPermission() {
+        if (Build.VERSION.SDK_INT < 31) return true;
+        try {
+            return appContext.checkSelfPermission(PERM_BLUETOOTH_CONNECT)
+                    == PackageManager.PERMISSION_GRANTED;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private BluetoothAdapter adapter() {
+        try {
+            BluetoothManager manager = (BluetoothManager)
+                    appContext.getSystemService(Context.BLUETOOTH_SERVICE);
+            return manager == null ? null : manager.getAdapter();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static boolean safeIsEnabled(BluetoothAdapter adapter) {
+        try {
+            return adapter.isEnabled();
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private static int profileConstant(String fieldName, int fallback) {
+        try {
+            Field field = BluetoothProfile.class.getField(fieldName);
+            return field.getInt(null);
+        } catch (Exception e) {
+            return fallback;
+        }
+    }
+
+    private List<BluetoothDevice> connectedDevices(Object proxy) {
+        Attempt attempt = call(proxy, "getConnectedDevices");
+        if (attempt.ok && attempt.value instanceof List) {
+            List<BluetoothDevice> result = new ArrayList<>();
+            for (Object item : (List<?>) attempt.value) {
+                if (item instanceof BluetoothDevice) result.add((BluetoothDevice) item);
+            }
+            return result;
+        }
+        return new ArrayList<>();
+    }
+
+    private static final class Attempt {
+        final boolean ok;
+        final Object value;
+        final String error;
+
+        Attempt(boolean ok, Object value, String error) {
+            this.ok = ok;
+            this.value = value;
+            this.error = error;
+        }
+    }
+
+    /** Chiama un metodo (anche nascosto) del proxy profilo: argomenti BluetoothDevice o nessuno. */
+    private static Attempt call(Object proxy, String methodName, Object... args) {
+        try {
+            Method method = null;
+            for (Method candidate : proxy.getClass().getMethods()) {
+                if (!candidate.getName().equals(methodName)) continue;
+                Class<?>[] types = candidate.getParameterTypes();
+                if (types.length != args.length) continue;
+                boolean matches = true;
+                for (int i = 0; i < types.length; i++) {
+                    if (args[i] instanceof BluetoothDevice
+                            && types[i] != BluetoothDevice.class) matches = false;
+                }
+                if (matches) {
+                    method = candidate;
+                    break;
+                }
+            }
+            if (method == null) {
+                return new Attempt(false, null,
+                        "NoSuchMethodException: " + methodName + " non esposto da "
+                                + proxy.getClass().getSimpleName());
+            }
+            return new Attempt(true, method.invoke(proxy, args), null);
+        } catch (InvocationTargetException e) {
+            return new Attempt(false, null, describe(e.getCause()));
+        } catch (Exception e) {
+            return new Attempt(false, null, describe(e));
+        }
+    }
+
+    private static String describe(Throwable e) {
+        if (e == null) return "errore sconosciuto";
+        String message = e.getMessage();
+        return e.getClass().getSimpleName()
+                + (message == null || message.isEmpty() ? "" : ": " + message);
+    }
+
+    private void remember(Activity activity) {
+        if (activity != null) activityRef = new WeakReference<>(activity);
+    }
+
+    private void notifyListener() {
+        Listener current = listener;
+        if (current != null) handler.post(current::onBtAudioStateChanged);
+    }
+
+    private void toast(String message) {
+        handler.post(() -> Toast.makeText(appContext, message, Toast.LENGTH_LONG).show());
+    }
+}
