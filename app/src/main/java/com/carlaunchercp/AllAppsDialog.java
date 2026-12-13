@@ -46,8 +46,8 @@ public final class AllAppsDialog {
         root.setOrientation(LinearLayout.VERTICAL);
         int pad = Ui.dp(activity, 22);
         root.setPadding(pad, Ui.dp(activity, 18), pad, Ui.dp(activity, 10));
-        root.setBackground(Ui.card(activity, 0xFF10141A, 0xFF0B0E13, 26f,
-                theme.withAlpha(0x4D), 0));
+        root.setBackground(Ui.card(activity, Ui.CARD_TOP, Ui.CARD_BOTTOM, 28f,
+                theme.withAlpha(0x99), 1.5f, 0));
 
         LinearLayout header = new LinearLayout(activity);
         header.setOrientation(LinearLayout.HORIZONTAL);
@@ -57,8 +57,8 @@ public final class AllAppsDialog {
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         FrameLayout closeBox = new FrameLayout(activity);
-        closeBox.setBackground(Ui.shape(0x14FFFFFF, 999f, activity, 0, 0));
-        closeBox.addView(Ui.icon(activity, R.drawable.ic_close, 24f, 0xFF8892A0),
+        closeBox.setBackground(Ui.shape(0x2EFFFFFF, 999f, activity, 0x59FFFFFF, 1.5f));
+        closeBox.addView(Ui.icon(activity, R.drawable.ic_close, 24f, 0xFFC4CDDC),
                 new FrameLayout.LayoutParams(Ui.dp(activity, 24), Ui.dp(activity, 24),
                         Gravity.CENTER));
         closeBox.setClickable(true);
@@ -69,11 +69,11 @@ public final class AllAppsDialog {
 
         final EditText search = new EditText(activity);
         search.setHint(activity.getString(R.string.search_apps));
-        search.setHintTextColor(0xFF7E8797);
-        search.setTextColor(0xFFE8EDF6);
+        search.setHintTextColor(0xFFB2BCCC);
+        search.setTextColor(0xFFFFFFFF);
         search.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f);
         search.setSingleLine(true);
-        search.setBackground(Ui.shape(0x0FFFFFFF, 14f, activity, 0x14FFFFFF, 1f));
+        search.setBackground(Ui.shape(0x24FFFFFF, 16f, activity, 0x59FFFFFF, 1.5f));
         search.setPadding(Ui.dp(activity, 14), Ui.dp(activity, 11),
                 Ui.dp(activity, 14), Ui.dp(activity, 11));
         LinearLayout.LayoutParams searchLp = new LinearLayout.LayoutParams(
@@ -226,11 +226,11 @@ public final class AllAppsDialog {
                 cell.setPadding(Ui.dp(activity, 14), Ui.dp(activity, 16),
                         Ui.dp(activity, 14), Ui.dp(activity, 14));
                 cell.setMinimumHeight(Ui.dp(activity, 138));
-                cell.setBackground(Ui.card(activity, 0x12FFFFFF, 0x0AFFFFFF, 18f,
-                        0x1FFFFFFF, theme.withAlpha(0x33)));
+                cell.setBackground(Ui.card(activity, 0x26FFFFFF, 0x18FFFFFF, 20f,
+                        0x4DFFFFFF, 1.5f, theme.withAlpha(0x44)));
 
                 FrameLayout iconBox = new FrameLayout(activity);
-                iconBox.setBackground(Ui.shape(0xFF1A2029, 20f, activity, 0x1FFFFFFF, 1f));
+                iconBox.setBackground(Ui.shape(0xFF242E3C, 20f, activity, 0x4DFFFFFF, 1.5f));
                 ImageView icon = new ImageView(activity);
                 icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
                 iconBox.addView(icon, new FrameLayout.LayoutParams(
@@ -238,7 +238,7 @@ public final class AllAppsDialog {
                 cell.addView(iconBox, new LinearLayout.LayoutParams(
                         Ui.dp(activity, 76), Ui.dp(activity, 76)));
 
-                TextView label = Ui.text(activity, "", 17f, 0xFFF1F5FA, Ui.medium(activity));
+                TextView label = Ui.text(activity, "", 18f, 0xFFFFFFFF, Ui.display(activity));
                 label.setGravity(Gravity.CENTER);
                 label.setSingleLine(true);
                 label.setEllipsize(TextUtils.TruncateAt.END);

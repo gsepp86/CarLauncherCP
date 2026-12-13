@@ -30,7 +30,7 @@ public class SpeedGaugeView extends View {
         super(context);
         track.setStyle(Paint.Style.STROKE);
         track.setStrokeCap(Paint.Cap.ROUND);
-        track.setColor(0x16FFFFFF);
+        track.setColor(0x40FFFFFF);
 
         progress.setStyle(Paint.Style.STROKE);
         progress.setStrokeCap(Paint.Cap.ROUND);
@@ -113,20 +113,20 @@ public class SpeedGaugeView extends View {
             float cos = (float) Math.cos(angle);
             float sin = (float) Math.sin(angle);
             float length = (i % 5 == 0) ? tickOuter : tickOuter - stroke * 0.28f;
-            ticks.setColor(i <= Math.round(ratio * 10f) ? theme.withAlpha(0xAA) : 0x22FFFFFF);
+            ticks.setColor(i <= Math.round(ratio * 10f) ? theme.accent : 0x66FFFFFF);
             canvas.drawLine(cx + cos * tickInner, cy + sin * tickInner,
                     cx + cos * length, cy + sin * length, ticks);
         }
 
         // inner decoration ring
-        ticks.setColor(0x0DFFFFFF);
+        ticks.setColor(0x2EFFFFFF);
         ticks.setStrokeWidth(Math.max(1f, radius * 0.012f));
         canvas.drawCircle(cx, cy, radius * 0.62f, ticks);
 
         String value = hasFix ? String.valueOf(Math.round(shown)) : "--";
         // Compact readout: the dashboard tiles carry the big text, the gauge stays balanced.
         digits.setTextSize(radius * 0.5f);
-        digits.setColor(dimmed ? 0xFF5C6473 : 0xFFF7FAFF);
+        digits.setColor(dimmed ? 0xFFB8C1D1 : 0xFFFFFFFF);
         canvas.drawText(value, cx, cy + radius * 0.13f, digits);
 
         unit.setTextSize(radius * 0.17f);

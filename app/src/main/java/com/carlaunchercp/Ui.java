@@ -22,6 +22,16 @@ import java.util.Map;
 /** Styling helpers shared by every screen of the launcher. */
 public final class Ui {
 
+    // Palette ad alto contrasto per la luce del giorno su schermi autoradio
+    // economici: pannelli nettamente separati dallo sfondo, bordi visibili e
+    // testi secondari chiari. I temi colore restano quelli di ThemePalette:
+    // cambia solo quanto le superfici si staccano dal fondo.
+    public static final int CARD_TOP = 0xFF1B232F;
+    public static final int CARD_BOTTOM = 0xFF10151D;
+    public static final int CARD_STROKE = 0x42FFFFFF;
+    public static final int TEXT_PRIMARY = 0xFFF7FAFF;
+    public static final int TEXT_SECONDARY = 0xFFD9E0EC;
+
     private static final Map<String, Typeface> FONT_CACHE = new HashMap<>();
 
     private Ui() {
@@ -145,7 +155,7 @@ public final class Ui {
     public static FrameLayout iconBox(Context c, int drawableRes, float boxDp, float iconDp,
                                       int fill, int stroke, int tint, float radiusDp) {
         FrameLayout box = new FrameLayout(c);
-        box.setBackground(shape(fill, radiusDp, c, stroke, stroke != 0 ? 1f : 0f));
+        box.setBackground(shape(fill, radiusDp, c, stroke, stroke != 0 ? 1.5f : 0f));
         ImageView iv = icon(c, drawableRes, iconDp, tint);
         box.addView(iv, new FrameLayout.LayoutParams(dp(c, iconDp), dp(c, iconDp), Gravity.CENTER));
         box.setLayoutParams(new LinearLayout.LayoutParams(dp(c, boxDp), dp(c, boxDp)));

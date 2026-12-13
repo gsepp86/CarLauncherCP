@@ -51,7 +51,7 @@ public class TileView extends FrameLayout {
         column.addView(iconView, new LinearLayout.LayoutParams(
                 LayoutParams.MATCH_PARENT, 0, 1f));
 
-        titleView = Ui.text(context, "", 21f, 0xFFF3F6FB, Ui.displayBold(context));
+        titleView = Ui.text(context, "", 22f, 0xFFFFFFFF, Ui.displayBold(context));
         titleView.setSingleLine(true);
         titleView.setEllipsize(TextUtils.TruncateAt.END);
         titleView.setGravity(Gravity.CENTER);
@@ -66,11 +66,11 @@ public class TileView extends FrameLayout {
     private Drawable background(boolean highlighted) {
         Context c = getContext();
         if (highlighted) {
-            return Ui.card(c, Ui.mix(tint, 0xFFFFFFFF, 0.20f), Ui.darken(tint, 0.34f),
-                    22f, 0xE6FFFFFF, 2f, Ui.alpha(tint, 0x55));
+            return Ui.card(c, Ui.mix(tint, 0xFFFFFFFF, 0.30f), Ui.darken(tint, 0.22f),
+                    24f, 0xFFFFFFFF, 2.5f, Ui.alpha(tint, 0x66));
         }
-        return Ui.card(c, 0xFF161B23, 0xFF10141A, 22f, Ui.alpha(tint, 0x66),
-                1.5f, Ui.alpha(tint, 0x33));
+        return Ui.card(c, 0xFF1E2632, 0xFF121922, 24f, Ui.alpha(tint, 0xB3),
+                2f, Ui.alpha(tint, 0x44));
     }
 
     public void setData(int iconRes, CharSequence title) {
@@ -84,6 +84,6 @@ public class TileView extends FrameLayout {
         if (this.running == running) return;
         this.running = running;
         setBackground(background(running));
-        titleView.setTextColor(running ? 0xFFFFFFFF : 0xFFF3F6FB);
+        titleView.setTextColor(0xFFFFFFFF);
     }
 }

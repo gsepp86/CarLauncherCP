@@ -504,7 +504,7 @@ public final class CallWatch {
         block.addView(callerView, callerLp);
 
         statusView = Ui.text(activity, activity.getString(R.string.call_active), 17f,
-                0xFF9AA4B4, Ui.displayBold(activity));
+                0xFFC9D2E0, Ui.displayBold(activity));
         statusView.setLetterSpacing(0.16f);
         statusView.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams statusLp = new LinearLayout.LayoutParams(
@@ -557,7 +557,7 @@ public final class CallWatch {
         titleLp.topMargin = Ui.dp(activity, 14);
         card.addView(trackTitleView, titleLp);
 
-        trackDetailView = Ui.text(activity, "", 16f, 0xFF9AA4B4, Ui.medium(activity));
+        trackDetailView = Ui.text(activity, "", 16f, 0xFFC9D2E0, Ui.medium(activity));
         trackDetailView.setSingleLine(true);
         trackDetailView.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams detailLp = new LinearLayout.LayoutParams(
@@ -574,7 +574,7 @@ public final class CallWatch {
         card.addView(line, lineLp);
 
         TextView live = Ui.text(activity, activity.getString(R.string.call_active), 12f,
-                0xFF8A95A5, Ui.displayBold(activity));
+                0xFFC0C9D8, Ui.displayBold(activity));
         live.setLetterSpacing(0.2f);
         card.addView(live);
         return card;
@@ -598,11 +598,11 @@ public final class CallWatch {
                     0xFF2ECC71, 0xFF08110B, 96f, 34f, 12.5f, 0f, this::answerCall),
                     actionParams(22));
             actionRow.addView(roundAction(R.drawable.ic_phone, R.string.call_open,
-                    0x1FFFFFFF, 0xFFC9D1DC, 64f, 26f, 12.5f, 0f, this::openPhone),
+                    0x1FFFFFFF, 0xFFE4EAF3, 64f, 26f, 12.5f, 0f, this::openPhone),
                     actionParams(22));
         } else {
             actionRow.addView(roundAction(R.drawable.ic_phone, R.string.call_open,
-                    0x1FFFFFFF, 0xFFC9D1DC, 64f, 26f, 12.5f, 0f, this::openPhone),
+                    0x1FFFFFFF, 0xFFE4EAF3, 64f, 26f, 12.5f, 0f, this::openPhone),
                     actionParams(0));
             actionRow.addView(speakerAction(), actionParams(22));
             actionRow.addView(roundAction(R.drawable.ic_phone, R.string.call_end_music,
@@ -637,7 +637,7 @@ public final class CallWatch {
                 Ui.dp(activity, diameterDp), Ui.dp(activity, diameterDp)));
 
         TextView label = Ui.text(activity, activity.getString(labelRes), labelSp,
-                0xFFC9D1DC, Ui.displayBold(activity));
+                0xFFE4EAF3, Ui.displayBold(activity));
         label.setGravity(Gravity.CENTER);
         label.setMaxLines(2);
         label.setMaxWidth(Ui.dp(activity, 168));
@@ -670,7 +670,7 @@ public final class CallWatch {
                 Ui.dp(activity, 64), Ui.dp(activity, 64)));
 
         TextView label = Ui.text(activity, activity.getString(R.string.call_speaker), 12.5f,
-                0xFFC9D1DC, Ui.displayBold(activity));
+                0xFFE4EAF3, Ui.displayBold(activity));
         label.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams labelLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);

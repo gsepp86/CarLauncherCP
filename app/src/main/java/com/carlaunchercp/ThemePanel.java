@@ -36,8 +36,8 @@ public final class ThemePanel {
         LinearLayout root = new LinearLayout(activity);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(Ui.dp(activity, 22), Ui.dp(activity, 18), Ui.dp(activity, 22), Ui.dp(activity, 16));
-        root.setBackground(Ui.card(activity, 0xFF10141A, 0xFF0B0E13, 26f,
-                current.withAlpha(0x59), 0));
+        root.setBackground(Ui.card(activity, Ui.CARD_TOP, Ui.CARD_BOTTOM, 28f,
+                current.withAlpha(0x99), 1.5f, 0));
 
         LinearLayout header = new LinearLayout(activity);
         header.setOrientation(LinearLayout.HORIZONTAL);
@@ -47,15 +47,15 @@ public final class ThemePanel {
         TextView title = Ui.text(activity, activity.getString(R.string.theme_title), 26f,
                 0xFFF4F7FB, Ui.displayBold(activity));
         TextView subtitle = Ui.text(activity, activity.getString(R.string.theme_sub), 15f,
-                0xFF8B94A2, Ui.medium(activity));
+                0xFFBEC8D8, Ui.medium(activity));
         titleBlock.addView(title);
         titleBlock.addView(subtitle);
         header.addView(titleBlock, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        ImageView close = Ui.icon(activity, R.drawable.ic_close, 22f, 0xFF8892A0);
+        ImageView close = Ui.icon(activity, R.drawable.ic_close, 22f, 0xFFC4CDDC);
         LinearLayout closeBox = new LinearLayout(activity);
-        closeBox.setBackground(Ui.shape(0x14FFFFFF, 999f, activity, 0, 0));
+        closeBox.setBackground(Ui.shape(0x2EFFFFFF, 999f, activity, 0x59FFFFFF, 1.5f));
         closeBox.setGravity(Gravity.CENTER);
         closeBox.addView(close);
         closeBox.setClickable(true);
@@ -79,15 +79,15 @@ public final class ThemePanel {
 
             LinearLayout halo = new LinearLayout(activity);
             halo.setGravity(Gravity.CENTER);
-            halo.setBackground(Ui.oval(selected ? palette.withAlpha(0x22) : 0x00000000, activity,
-                    selected ? palette.accent : 0x00000000, selected ? 1.5f : 0f));
+            halo.setBackground(Ui.oval(selected ? palette.withAlpha(0x40) : 0x00000000, activity,
+                    selected ? palette.accent : 0x00000000, selected ? 2.5f : 0f));
             View swatch = new View(activity);
             swatch.setBackground(Ui.oval(palette.accent, activity, 0, 0));
             halo.addView(swatch, new LinearLayout.LayoutParams(Ui.dp(activity, 26), Ui.dp(activity, 26)));
             cell.addView(halo, new LinearLayout.LayoutParams(Ui.dp(activity, 46), Ui.dp(activity, 46)));
 
-            TextView label = Ui.text(activity, palette.label(activity), 12.5f,
-                    selected ? 0xFFE9EEF7 : 0xFF8B94A2, Ui.medium(activity));
+            TextView label = Ui.text(activity, palette.label(activity), 13.5f,
+                    selected ? 0xFFFFFFFF : 0xFFD3DBE8, selected ? Ui.displayBold(activity) : Ui.display(activity));
             label.setGravity(Gravity.CENTER);
             LinearLayout.LayoutParams labelLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -154,7 +154,7 @@ public final class ThemePanel {
         root.addView(resumeRow);
 
         TextView resumeHint = Ui.text(activity, activity.getString(R.string.resume_hint),
-                13.5f, 0xFF7C8492, Ui.medium(activity));
+                13.5f, 0xFFB8C1D1, Ui.medium(activity));
         root.addView(resumeHint);
 
         root.addView(divider(activity));
@@ -191,13 +191,13 @@ public final class ThemePanel {
         root.addView(callRow);
 
         TextView callHint = Ui.text(activity, activity.getString(R.string.call_hint),
-                13.5f, 0xFF7C8492, Ui.medium(activity));
+                13.5f, 0xFFB8C1D1, Ui.medium(activity));
         root.addView(callHint);
 
         root.addView(divider(activity));
 
         TextView section = Ui.text(activity, activity.getString(R.string.apps_section), 14f,
-                0xFF8B94A2, Ui.displayBold(activity));
+                0xFFBEC8D8, Ui.displayBold(activity));
         section.setLetterSpacing(0.2f);
         LinearLayout.LayoutParams sectionLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -206,7 +206,7 @@ public final class ThemePanel {
 
         final TextView radioValue = Ui.text(activity,
                 valueFor(activity, prefs.radioTarget(), activity.getString(R.string.value_auto)), 16f,
-                0xFFB6BECC, Ui.medium(activity));
+                0xFFD3DBE8, Ui.medium(activity));
         root.addView(row(activity, current, R.drawable.ic_radio,
                 activity.getString(R.string.app_radio_row), radioValue,
                 v -> AppPickerDialog.show(activity, current, activity.getString(R.string.choose_radio),
@@ -218,7 +218,7 @@ public final class ThemePanel {
 
         final TextView musicValue = Ui.text(activity,
                 valueFor(activity, prefs.musicTarget(), activity.getString(R.string.value_auto)), 16f,
-                0xFFB6BECC, Ui.medium(activity));
+                0xFFD3DBE8, Ui.medium(activity));
         root.addView(row(activity, current, R.drawable.ic_bluetooth,
                 activity.getString(R.string.app_music_row), musicValue,
                 v -> AppPickerDialog.show(activity, current, activity.getString(R.string.choose_music),
@@ -230,7 +230,7 @@ public final class ThemePanel {
 
         final TextView music2Value = Ui.text(activity,
                 valueFor(activity, prefs.musicTarget2(), activity.getString(R.string.value_to_choose)),
-                16f, 0xFFB6BECC, Ui.medium(activity));
+                16f, 0xFFD3DBE8, Ui.medium(activity));
         root.addView(row(activity, current, R.drawable.ic_music,
                 activity.getString(R.string.app_music2_row), music2Value,
                 v -> AppPickerDialog.show(activity, current, activity.getString(R.string.choose_music_2),
@@ -242,7 +242,7 @@ public final class ThemePanel {
 
         final TextView navValue = Ui.text(activity,
                 valueFor(activity, prefs.navTarget(), activity.getString(R.string.value_to_choose)),
-                16f, 0xFFB6BECC, Ui.medium(activity));
+                16f, 0xFFD3DBE8, Ui.medium(activity));
         root.addView(row(activity, current, R.drawable.ic_navigation,
                 activity.getString(R.string.app_nav_row), navValue,
                 v -> AppPickerDialog.show(activity, current, activity.getString(R.string.choose_nav),
@@ -253,7 +253,7 @@ public final class ThemePanel {
                         })));
 
         TextView hint = Ui.text(activity, activity.getString(R.string.theme_hint),
-                13.5f, 0xFF7C8492, Ui.medium(activity));
+                13.5f, 0xFFB8C1D1, Ui.medium(activity));
         LinearLayout.LayoutParams hintLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         hintLp.topMargin = Ui.dp(activity, 10);
@@ -306,7 +306,7 @@ public final class ThemePanel {
 
     private static TextView pill(Activity activity, ThemePalette theme, String text,
                                  boolean selected, Runnable onClick) {
-        TextView pill = Ui.text(activity, text, 16f, 0xFFC3CBD8, Ui.displayBold(activity));
+        TextView pill = Ui.text(activity, text, 16f, 0xFFDEE6F1, Ui.displayBold(activity));
         pill.setGravity(Gravity.CENTER);
         pill.setPadding(Ui.dp(activity, 18), Ui.dp(activity, 8),
                 Ui.dp(activity, 18), Ui.dp(activity, 8));
@@ -319,10 +319,10 @@ public final class ThemePanel {
     /** Repaints a pill as chosen or not, so a toggle updates in place without reopening. */
     private static void stylePill(TextView pill, ThemePalette theme, boolean selected) {
         Context c = pill.getContext();
-        pill.setTextColor(selected ? ThemePalette.blackText(theme.accent) : 0xFFC3CBD8);
+        pill.setTextColor(selected ? ThemePalette.blackText(theme.accent) : 0xFFDEE6F1);
         pill.setBackground(selected
                 ? Ui.shape(theme.accent, 999f, c, 0, 0)
-                : Ui.shape(0x14FFFFFF, 999f, c, 0x1FFFFFFF, 1f));
+                : Ui.shape(0x2EFFFFFF, 999f, c, 0x59FFFFFF, 1.5f));
     }
 
     private static String valueFor(Activity activity, String flattened, String fallback) {
@@ -333,7 +333,7 @@ public final class ThemePanel {
 
     private static View divider(Activity activity) {
         View line = new View(activity);
-        line.setBackgroundColor(0x14FFFFFF);
+        line.setBackgroundColor(0x33FFFFFF);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, Ui.dp(activity, 0.8f)));
         lp.topMargin = Ui.dp(activity, 12);
@@ -350,8 +350,8 @@ public final class ThemePanel {
         row.setPadding(0, Ui.dp(activity, 7), 0, Ui.dp(activity, 7));
         row.setClickable(true);
 
-        row.addView(Ui.iconBox(activity, iconRes, 42f, 24f, 0xFF1A2029,
-                0x1FFFFFFF, 0, 12f));
+        row.addView(Ui.iconBox(activity, iconRes, 44f, 25f, 0xFF242E3C,
+                0x4DFFFFFF, 0, 14f));
 
         TextView title = Ui.text(activity, label, 18f, 0xFFE6EBF4, Ui.medium(activity));
         LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(
@@ -360,7 +360,7 @@ public final class ThemePanel {
         row.addView(title, titleLp);
         row.addView(value);
 
-        ImageView chevron = Ui.icon(activity, R.drawable.ic_chevron, 16f, 0x4DFFFFFF);
+        ImageView chevron = Ui.icon(activity, R.drawable.ic_chevron, 18f, 0xB3FFFFFF);
         LinearLayout.LayoutParams chevronLp = new LinearLayout.LayoutParams(
                 Ui.dp(activity, 16), Ui.dp(activity, 16));
         chevronLp.leftMargin = Ui.dp(activity, 8);

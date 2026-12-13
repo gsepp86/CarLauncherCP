@@ -433,7 +433,7 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         clockView.setLetterSpacing(0.01f);
         clockView.setShadowLayer(Ui.dp(this, 10), 0f, Ui.dp(this, 2), 0xB3000000);
 
-        dateView = Ui.text(this, "", landscape ? 24f : 19f, 0xFFE3EAF5, Ui.medium(this));
+        dateView = Ui.text(this, "", landscape ? 25f : 20f, 0xFFF0F4FA, Ui.display(this));
         dateView.setLetterSpacing(0.02f);
         dateView.setShadowLayer(Ui.dp(this, 8), 0f, Ui.dp(this, 2), 0xB3000000);
 
@@ -441,7 +441,7 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         clockBars.setAccent(theme.accent);
         clockBars.setRunning(false);
         LinearLayout.LayoutParams barsLp = new LinearLayout.LayoutParams(
-                Ui.dp(this, 38), Ui.dp(this, 32));
+                Ui.dp(this, 42), Ui.dp(this, 32));
         barsLp.leftMargin = Ui.dp(this, 14);
 
         LinearLayout clockBlock = new LinearLayout(this);
@@ -480,11 +480,11 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         nowPlayingBlock.setVisibility(View.INVISIBLE);
 
         TextView nowPlayingLabel = Ui.text(this, getString(R.string.now_playing),
-                landscape ? 13f : 11f, theme.withAlpha(0xCC), Ui.displayBold(this));
+                landscape ? 14f : 12f, theme.accent, Ui.displayBold(this));
         nowPlayingLabel.setLetterSpacing(0.2f);
         nowPlayingBlock.addView(nowPlayingLabel);
 
-        nowPlayingText = Ui.text(this, "", landscape ? 30f : 22f, 0xFFFFFFFF, Ui.displayBold(this));
+        nowPlayingText = Ui.text(this, "", landscape ? 32f : 23f, 0xFFFFFFFF, Ui.displayBold(this));
         nowPlayingText.setSingleLine(true);
         nowPlayingText.setEllipsize(TextUtils.TruncateAt.END);
         nowPlayingText.setShadowLayer(Ui.dp(this, 8), 0f, Ui.dp(this, 2), 0xB3000000);
@@ -588,11 +588,11 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
                                     boolean primary) {
         FrameLayout box = new FrameLayout(this);
         box.setBackground(primary
-                ? Ui.card(this, Ui.mix(theme.accent, 0xFFFFFFFF, 0.24f), Ui.darken(theme.accent, 0.14f),
-                999f, 0xF2FFFFFF, 2f, theme.withAlpha(0x66))
-                : Ui.card(this, 0x22FFFFFF, 0x14FFFFFF, 999f, 0x7DFFFFFF, 2f, theme.withAlpha(0x40)));
-        ImageView icon = Ui.icon(this, iconRes, primary ? 40f : 34f, 0xFFFFFFFF);
-        int iconSize = Ui.dp(this, primary ? 40 : 34);
+                ? Ui.card(this, Ui.mix(theme.accent, 0xFFFFFFFF, 0.30f), Ui.darken(theme.accent, 0.10f),
+                999f, 0xFFFFFFFF, 2.5f, theme.withAlpha(0x80))
+                : Ui.card(this, 0x38FFFFFF, 0x24FFFFFF, 999f, 0xB3FFFFFF, 2f, theme.withAlpha(0x55)));
+        ImageView icon = Ui.icon(this, iconRes, primary ? 42f : 36f, 0xFFFFFFFF);
+        int iconSize = Ui.dp(this, primary ? 42 : 36);
         box.addView(icon, new FrameLayout.LayoutParams(iconSize, iconSize, Gravity.CENTER));
         box.setContentDescription(getString(descriptionRes));
         box.setClickable(true);
@@ -680,10 +680,10 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
 
     private View roundButton(int iconRes, int tint, View.OnClickListener listener) {
         FrameLayout box = new FrameLayout(this);
-        box.setBackground(Ui.card(this, 0x14FFFFFF, 0x0AFFFFFF, 999f, 0x16FFFFFF,
-                theme.withAlpha(0x40)));
-        box.addView(Ui.icon(this, iconRes, 28f, tint),
-                new FrameLayout.LayoutParams(Ui.dp(this, 28), Ui.dp(this, 28), Gravity.CENTER));
+        box.setBackground(Ui.card(this, 0x2EFFFFFF, 0x1CFFFFFF, 999f, 0x66FFFFFF, 1.5f,
+                theme.withAlpha(0x55)));
+        box.addView(Ui.icon(this, iconRes, 30f, tint),
+                new FrameLayout.LayoutParams(Ui.dp(this, 30), Ui.dp(this, 30), Gravity.CENTER));
         box.setClickable(true);
         box.setOnClickListener(listener);
         Ui.pressScale(box);
@@ -695,13 +695,13 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         card.setOrientation(LinearLayout.VERTICAL);
         int pad = Ui.dp(this, 18);
         card.setPadding(pad, pad, pad, Ui.dp(this, 8));
-        card.setBackground(Ui.card(this, 0xFF14181F, 0xFF0D1015, 26f, 0x1FFFFFFF, 0));
+        card.setBackground(Ui.card(this, Ui.CARD_TOP, Ui.CARD_BOTTOM, 28f, Ui.CARD_STROKE, 1.5f, 0));
 
         LinearLayout head = new LinearLayout(this);
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
 
-        TextView label = Ui.text(this, getString(R.string.speed_label), 16f, 0xFFBCC6D6,
+        TextView label = Ui.text(this, getString(R.string.speed_label), 17f, 0xFFE4EAF3,
                 Ui.displayBold(this));
         label.setLetterSpacing(0.18f);
         head.addView(label, new LinearLayout.LayoutParams(0,
@@ -814,20 +814,20 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         card.setOrientation(LinearLayout.VERTICAL);
         int pad = Ui.dp(this, 14);
         card.setPadding(pad, pad, pad, Ui.dp(this, 10));
-        card.setBackground(Ui.card(this, 0xFF12161D, 0xFF0C0F14, 26f, 0x17FFFFFF, 0));
+        card.setBackground(Ui.card(this, Ui.CARD_TOP, Ui.CARD_BOTTOM, 28f, Ui.CARD_STROKE, 1.5f, 0));
 
         LinearLayout head = new LinearLayout(this);
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
 
-        TextView label = Ui.text(this, getString(R.string.favorites_title), 24f, 0xFFDCE3EE,
+        TextView label = Ui.text(this, getString(R.string.favorites_title), 25f, 0xFFF4F7FB,
                 Ui.displayBold(this));
         label.setLetterSpacing(0.18f);
         head.addView(label, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        TextView edit = Ui.text(this, getString(R.string.favorites_edit), 18f, theme.accent,
-                Ui.display(this));
+        TextView edit = Ui.text(this, getString(R.string.favorites_edit), 19f, theme.accent,
+                Ui.displayBold(this));
         edit.setPadding(Ui.dp(this, 10), Ui.dp(this, 2), 0, Ui.dp(this, 2));
         edit.setClickable(true);
         edit.setOnClickListener(v -> addFavorite());
@@ -860,22 +860,22 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(0, Ui.dp(this, 2), 0, 0);
 
-        volumeIcon = Ui.icon(this, R.drawable.ic_volume, 22f, theme.withAlpha(0xC7));
-        row.addView(volumeIcon, new LinearLayout.LayoutParams(Ui.dp(this, 22), Ui.dp(this, 22)));
+        volumeIcon = Ui.icon(this, R.drawable.ic_volume, 24f, theme.accent);
+        row.addView(volumeIcon, new LinearLayout.LayoutParams(Ui.dp(this, 24), Ui.dp(this, 24)));
 
         volumeBar = new SeekBar(this);
         volumeBar.setMax(1);
         volumeBar.setProgress(0);
         volumeBar.setProgressTintList(ColorStateList.valueOf(theme.accent));
-        volumeBar.setProgressBackgroundTintList(ColorStateList.valueOf(0x3DFFFFFF));
+        volumeBar.setProgressBackgroundTintList(ColorStateList.valueOf(0x66FFFFFF));
         volumeBar.setThumbTintList(ColorStateList.valueOf(0xFFFFFFFF));
         volumeBar.setContentDescription(getString(R.string.volume));
-        LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(0, Ui.dp(this, 42), 1f);
+        LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(0, Ui.dp(this, 48), 1f);
         barLp.leftMargin = Ui.dp(this, 8);
         barLp.rightMargin = Ui.dp(this, 4);
         row.addView(volumeBar, barLp);
 
-        volumeValue = Ui.text(this, "--", 17f, 0xFFDCE3EE, Ui.displayBold(this));
+        volumeValue = Ui.text(this, "--", 18f, 0xFFF4F7FB, Ui.displayBold(this));
         volumeValue.setGravity(Gravity.END);
         volumeValue.setMinWidth(Ui.dp(this, 34));
         row.addView(volumeValue);
@@ -906,10 +906,10 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
     private void showVolumeLevel(int level, int max, boolean muted) {
         if (volumeValue == null) return;
         volumeValue.setText(muted ? getString(R.string.mute_short) : String.valueOf(level));
-        volumeValue.setTextColor(muted ? 0xFF8A93A2 : 0xFFDCE3EE);
+        volumeValue.setTextColor(muted ? 0xFFBCC6D6 : 0xFFF4F7FB);
         if (volumeIcon != null) {
             volumeIcon.setImageTintList(ColorStateList.valueOf(
-                    muted ? 0xFF9AA4B4 : theme.withAlpha(0xC7)));
+                    muted ? 0xFFC9D2E0 : theme.accent));
         }
     }
 
@@ -1079,8 +1079,8 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         cell.setOrientation(LinearLayout.HORIZONTAL);
         cell.setGravity(Gravity.CENTER_VERTICAL);
         cell.setPadding(Ui.dp(this, roomy ? 14 : 10), 0, Ui.dp(this, roomy ? 14 : 10), 0);
-        cell.setBackground(Ui.card(this, 0x14FFFFFF, 0x0CFFFFFF, 14f, theme.withAlpha(0x59), 1.5f,
-                theme.withAlpha(0x22)));
+        cell.setBackground(Ui.card(this, 0x2BFFFFFF, 0x1AFFFFFF, 16f, theme.withAlpha(0x8C), 1.5f,
+                theme.withAlpha(0x33)));
 
         ImageView icon = new ImageView(this);
         icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -1093,8 +1093,8 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         int iconSize = Ui.dp(this, roomy ? 58 : 46);
         cell.addView(icon, new LinearLayout.LayoutParams(iconSize, iconSize));
 
-        TextView label = Ui.text(this, LauncherActions.appLabel(this, flattened), roomy ? 25f : 22f,
-                0xFFDCE3EE, Ui.medium(this));
+        TextView label = Ui.text(this, LauncherActions.appLabel(this, flattened), roomy ? 26f : 23f,
+                0xFFF7FAFF, Ui.display(this));
         label.setSingleLine(true);
         label.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams labelLp = new LinearLayout.LayoutParams(0,
@@ -1120,7 +1120,7 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
 
         int boxSize = Ui.dp(this, 78);
         FrameLayout box = new FrameLayout(this);
-        box.setBackground(Ui.shape(theme.withAlpha(0x22), 16f, this, theme.withAlpha(0x66), 1.5f));
+        box.setBackground(Ui.shape(theme.withAlpha(0x38), 18f, this, theme.withAlpha(0xA6), 2f));
         ImageView icon = new ImageView(this);
         icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
         try {
@@ -1132,7 +1132,7 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         cell.addView(box, new LinearLayout.LayoutParams(boxSize, boxSize));
 
         TextView label = Ui.text(this, LauncherActions.appLabel(this, flattened), 17f,
-                0xFFAEB6C4, Ui.medium(this));
+                0xFFD9E0EC, Ui.medium(this));
         label.setSingleLine(true);
         label.setEllipsize(TextUtils.TruncateAt.END);
         label.setGravity(Gravity.CENTER);
@@ -1158,12 +1158,12 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
             cell.setOrientation(LinearLayout.HORIZONTAL);
             cell.setGravity(Gravity.CENTER_VERTICAL);
             cell.setPadding(Ui.dp(this, roomy ? 14 : 10), 0, Ui.dp(this, roomy ? 14 : 10), 0);
-            cell.setBackground(Ui.card(this, theme.withAlpha(0x1A), theme.withAlpha(0x0F), 14f,
-                    theme.withAlpha(0x4D), theme.withAlpha(0x30)));
+            cell.setBackground(Ui.card(this, theme.withAlpha(0x33), theme.withAlpha(0x21), 16f,
+                    theme.withAlpha(0x99), 1.5f, theme.withAlpha(0x40)));
             int addIcon = Ui.dp(this, roomy ? 30 : 26);
             cell.addView(Ui.icon(this, R.drawable.ic_add, roomy ? 30f : 26f, theme.accent),
                     new LinearLayout.LayoutParams(addIcon, addIcon));
-            TextView label = Ui.text(this, add, roomy ? 25f : 22f, theme.withAlpha(0xE6),
+            TextView label = Ui.text(this, add, roomy ? 26f : 23f, theme.accent,
                     Ui.medium(this));
             LinearLayout.LayoutParams labelLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -1181,12 +1181,12 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
 
         int boxSize = Ui.dp(this, 66);
         FrameLayout box = new FrameLayout(this);
-        box.setBackground(Ui.shape(theme.withAlpha(0x1A), 14f, this, theme.withAlpha(0x59), 1f));
+        box.setBackground(Ui.shape(theme.withAlpha(0x33), 16f, this, theme.withAlpha(0x99), 1.5f));
         box.addView(Ui.icon(this, R.drawable.ic_add, 30f, theme.accent),
                 new FrameLayout.LayoutParams(Ui.dp(this, 30), Ui.dp(this, 30), Gravity.CENTER));
         cell.addView(box, new LinearLayout.LayoutParams(boxSize, boxSize));
 
-        TextView label = Ui.text(this, add, 16f, theme.withAlpha(0xCC), Ui.medium(this));
+        TextView label = Ui.text(this, add, 17f, theme.accent, Ui.display(this));
         label.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams labelLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -1418,12 +1418,12 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         LinearLayout column = new LinearLayout(this);
         column.setOrientation(LinearLayout.VERTICAL);
 
-        TextView head = Ui.text(this, label, 9.5f, 0xFF9AA4B4, Ui.displayBold(this));
+        TextView head = Ui.text(this, label, 10.5f, 0xFFD9E0EC, Ui.displayBold(this));
         head.setLetterSpacing(0.12f);
         head.setSingleLine(true);
         column.addView(head);
 
-        TextView reading = Ui.text(this, value, 14.5f, 0xFFFFFFFF, Ui.displayBold(this));
+        TextView reading = Ui.text(this, value, 16f, 0xFFFFFFFF, Ui.displayBold(this));
         reading.setSingleLine(true);
         reading.setEllipsize(TextUtils.TruncateAt.END);
         column.addView(reading);

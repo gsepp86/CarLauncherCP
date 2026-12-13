@@ -44,17 +44,17 @@ public final class AppPickerDialog {
         root.setOrientation(LinearLayout.VERTICAL);
         int pad = Ui.dp(activity, 20);
         root.setPadding(pad, Ui.dp(activity, 18), pad, pad);
-        root.setBackground(Ui.card(activity, 0xFF10141A, 0xFF0B0E13, 26f,
-                theme.withAlpha(0x4D), 0));
+        root.setBackground(Ui.card(activity, Ui.CARD_TOP, Ui.CARD_BOTTOM, 28f,
+                theme.withAlpha(0x99), 1.5f, 0));
 
         LinearLayout header = new LinearLayout(activity);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
         TextView heading = Ui.text(activity, title, 24f, 0xFFF4F7FB, Ui.displayBold(activity));
         header.addView(heading, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        ImageView close = Ui.icon(activity, R.drawable.ic_close, 22f, 0xFF8892A0);
+        ImageView close = Ui.icon(activity, R.drawable.ic_close, 22f, 0xFFC4CDDC);
         FrameLayout closeBox = new FrameLayout(activity);
-        closeBox.setBackground(Ui.shape(0x14FFFFFF, 999f, activity, 0, 0));
+        closeBox.setBackground(Ui.shape(0x2EFFFFFF, 999f, activity, 0x59FFFFFF, 1.5f));
         closeBox.addView(close, new FrameLayout.LayoutParams(Ui.dp(activity, 22), Ui.dp(activity, 22), Gravity.CENTER));
         closeBox.setClickable(true);
         closeBox.setOnClickListener(new View.OnClickListener() {
@@ -68,11 +68,11 @@ public final class AppPickerDialog {
 
         final EditText search = new EditText(activity);
         search.setHint(activity.getString(R.string.search_apps));
-        search.setHintTextColor(0xFF7E8797);
-        search.setTextColor(0xFFE8EDF6);
+        search.setHintTextColor(0xFFB2BCCC);
+        search.setTextColor(0xFFFFFFFF);
         search.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 19f);
         search.setSingleLine(true);
-        search.setBackground(Ui.shape(0x0FFFFFFF, 14f, activity, 0x14FFFFFF, 1f));
+        search.setBackground(Ui.shape(0x24FFFFFF, 16f, activity, 0x59FFFFFF, 1.5f));
         search.setPadding(Ui.dp(activity, 14), Ui.dp(activity, 11), Ui.dp(activity, 14), Ui.dp(activity, 11));
         LinearLayout.LayoutParams searchLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -225,8 +225,8 @@ public final class AppPickerDialog {
 
                 LinearLayout column = new LinearLayout(activity);
                 column.setOrientation(LinearLayout.VERTICAL);
-                TextView title = Ui.text(activity, "", 21f, 0xFFF1F5FA, Ui.medium(activity));
-                TextView subtitle = Ui.text(activity, "", 13f, 0xFF858E9C, Ui.medium(activity));
+                TextView title = Ui.text(activity, "", 22f, 0xFFFFFFFF, Ui.display(activity));
+                TextView subtitle = Ui.text(activity, "", 13f, 0xFFBCC6D6, Ui.medium(activity));
                 subtitle.setLetterSpacing(0.04f);
                 column.addView(title);
                 column.addView(subtitle);
