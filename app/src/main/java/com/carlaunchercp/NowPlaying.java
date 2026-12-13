@@ -69,6 +69,12 @@ public final class NowPlaying {
             Snapshot snapshot = new Snapshot(sbn.getPackageName(), title, detail);
             if (snapshot.isEmpty()) return;
             current = snapshot;
+            // Ricorda quale app stava riproducendo, anche se e' stata aperta fuori dal
+            // launcher: e' quella che deve ripartire alla prossima accensione.
+            Context context = appContext;
+            if (context != null && !snapshot.packageName.equals(context.getPackageName())) {
+                new Prefs(context).setLastMediaPackage(snapshot.packageName);
+            }
         } catch (Exception ignored) {
             // A malformed notification must never take the launcher down.
         }

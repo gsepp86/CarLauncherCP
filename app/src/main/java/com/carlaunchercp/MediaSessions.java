@@ -32,19 +32,82 @@ final class MediaSessions {
      * The session that is playing, else the only session that carries a title. Null when the
      * permission is missing or nothing exposes a title.
      */
-    static NowPlaying.Snapshot read(Context context) {
+    /** Sessioni attive, o null se manca l'accesso alle notifiche o il firmware rifiuta. */
+    private static List<MediaController> sessions(Context context) {
         MediaSessionManager manager = (MediaSessionManager) context.getApplicationContext()
                 .getSystemService(Context.MEDIA_SESSION_SERVICE);
         if (manager == null) return null;
-        List<MediaController> sessions;
         try {
-            sessions = manager.getActiveSessions(
+            return manager.getActiveSessions(
                     new ComponentName(context, NowPlayingService.class));
         } catch (SecurityException e) {
             return null; // notification access not granted yet
         } catch (Exception e) {
             return null; // some firmwares refuse the call while the listener is starting
         }
+    }
+
+    private static boolean isActive(MediaController controller) {
+        PlaybackState state = controller.getPlaybackState();
+        return state != null && (state.getState() == PlaybackState.STATE_PLAYING
+                || state.getState() == PlaybackState.STATE_BUFFERING);
+    }
+
+    /** Package dell'app che sta riproducendo adesso, o null. */
+    static String playingPackage(Context context) {
+        List<MediaController> sessions = sessions(context);
+        if (sessions == null) return null;
+        for (MediaController controller : sessions) {
+            if (controller == null) continue;
+            String packageName = controller.getPackageName();
+            if (TextUtils.isEmpty(packageName) || packageName.equals(context.getPackageName())) {
+                continue;
+            }
+            if (isActive(controller)) return packageName;
+        }
+        return null;
+    }
+
+    /**
+     * Manda "play" direttamente alla sessione dell'ultima app usata (o, se non la si
+     * conosce, alla prima sessione in pausa). E' piu' affidabile del tasto media generico,
+     * che all'accensione spesso non ha ancora nessuna sessione a cui arrivare.
+     * Ritorna true se il comando e' stato consegnato a una sessione.
+     */
+    static boolean play(Context context, String preferredPackage) {
+        List<MediaController> sessions = sessions(context);
+        if (sessions == null) return false;
+        MediaController fallback = null;
+        for (MediaController controller : sessions) {
+            if (controller == null) continue;
+            String packageName = controller.getPackageName();
+            if (TextUtils.isEmpty(packageName) || packageName.equals(context.getPackageName())) {
+                continue;
+            }
+            if (isActive(controller)) return true; // sta gia' suonando: niente da fare
+            if (preferredPackage != null && preferredPackage.equals(packageName)) {
+                return sendPlay(controller);
+            }
+            if (fallback == null) fallback = controller;
+        }
+        // Nessuna sessione dell'app preferita: se non sappiamo quale fosse, prova con
+        // l'unica altra sessione presente; se invece la conosciamo ma non esiste ancora,
+        // meglio aspettare che la ricrei (o riaprirla) invece di far partire un'altra app.
+        if (preferredPackage == null && fallback != null) return sendPlay(fallback);
+        return false;
+    }
+
+    private static boolean sendPlay(MediaController controller) {
+        try {
+            controller.getTransportControls().play();
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    static NowPlaying.Snapshot read(Context context) {
+        List<MediaController> sessions = sessions(context);
         if (sessions == null) return null;
 
         NowPlaying.Snapshot playing = null;
@@ -59,9 +122,7 @@ final class MediaSessions {
             NowPlaying.Snapshot snapshot = snapshotOf(controller, packageName);
             if (snapshot == null) continue;
             candidates++;
-            PlaybackState state = controller.getPlaybackState();
-            boolean active = state != null && (state.getState() == PlaybackState.STATE_PLAYING
-                    || state.getState() == PlaybackState.STATE_BUFFERING);
+            boolean active = isActive(controller);
             if (active && playing == null) playing = snapshot;
             else if (!active && other == null) other = snapshot;
         }

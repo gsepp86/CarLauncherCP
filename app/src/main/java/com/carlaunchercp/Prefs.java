@@ -23,6 +23,7 @@ public final class Prefs {
     private static final String K_GPS_ASKED = "gps_permission_asked";
     private static final String K_RESUME_MEDIA = "resume_media";
     private static final String K_LAST_AUDIO = "last_audio_app";
+    private static final String K_LAST_MEDIA_PACKAGE = "last_media_package";
     private static final String K_NOTIF_ASKED = "notif_access_asked";
     private static final String K_CALL_WATCH = "call_watch";
 
@@ -96,7 +97,25 @@ public final class Prefs {
     }
 
     public void setLastAudio(String flattened) {
-        if (flattened != null) sp.edit().putString(K_LAST_AUDIO, flattened).apply();
+        if (flattened == null) return;
+        // commit() e non apply(): se si spegne l'auto subito dopo, la scrittura
+        // asincrona andrebbe persa e alla riaccensione non sapremmo cosa riprendere.
+        SharedPreferences.Editor editor = sp.edit().putString(K_LAST_AUDIO, flattened);
+        int slash = flattened.indexOf('/');
+        if (slash > 0) editor.putString(K_LAST_MEDIA_PACKAGE, flattened.substring(0, slash));
+        editor.commit();
+    }
+
+    /** Package dell'ultima app che stava riproducendo, anche se aperta fuori dal launcher. */
+    public String lastMediaPackage() {
+        return sp.getString(K_LAST_MEDIA_PACKAGE, null);
+    }
+
+    public void setLastMediaPackage(String packageName) {
+        if (packageName == null || packageName.isEmpty()) return;
+        if (packageName.equals(lastMediaPackage())) return;
+        // Scrittura sincrona: vedi setLastAudio, l'auto puo' spegnersi in qualsiasi momento.
+        sp.edit().putString(K_LAST_MEDIA_PACKAGE, packageName).commit();
     }
 
     /** True once the first-run dialog for the notification access has been shown. */

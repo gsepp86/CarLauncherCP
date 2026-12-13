@@ -201,7 +201,10 @@ public final class CanBusReader {
             IntentFilter filter = new IntentFilter();
             for (String action : ACTIONS) filter.addAction(action);
             try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                // registerReceiver con i flag esiste solo da Android 13 (API 33): con il
+                // controllo a O (API 26) sulle autoradio vecchie scattava NoSuchMethodError,
+                // che catch (Exception) non intercetta, e il launcher si chiudeva.
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED);
                 } else {
                     context.registerReceiver(receiver, filter);

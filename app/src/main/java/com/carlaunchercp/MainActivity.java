@@ -14,7 +14,9 @@ import android.content.res.Configuration;
 import android.database.ContentObserver;
 import android.media.AudioManager;
 import android.os.Bundle;
+import android.os.Build;
 import android.os.Handler;
+import android.os.SystemClock;
 import android.os.Looper;
 import android.text.TextUtils;
 import android.view.Gravity;
@@ -84,8 +86,14 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
     private float maxSpeed = 0f;
     private boolean hasFix = false;
     private boolean permissionMissing = false;
-    private boolean startupChecked = false;
+    private boolean firstResume = true;
     private boolean resumed = false;
+    /** Quando l'activity e' andata in pausa: distingue la sospensione dell'autoradio
+     *  (minuti/ore, alla riaccensione la musica deve ripartire) dal ritorno da un'app. */
+    private long pausedAtElapsed = 0L;
+    private boolean resumeRunning = false;
+    private int resumeAttempts = 0;
+    private boolean resumeLaunchedApp = false;
     private boolean phoneAccessAsked = false;
 
     private final Handler clockHandler = new Handler(Looper.getMainLooper());
@@ -107,34 +115,96 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
     };
 
     /**
-     * At boot the unit stays silent until somebody opens a player. When the option is on, the
-     * launcher asks the active media session to resume the track it had paused; if no session
-     * answers, it reopens the last audio app, which starts its own playback.
+     * Ripresa automatica della riproduzione all'accensione.
+     *
+     * <p>Prima era un singolo tasto PLAY dopo 3 secondi, una sola volta per vita
+     * dell'activity: sulle autoradio che si sospendono invece di spegnersi l'activity
+     * resta viva e quel tentativo non si ripeteva mai piu'; in piu' all'avvio freddo la
+     * sessione media dell'altra app non esiste ancora, il tasto andava a vuoto, e il
+     * ripiego apriva l'app senza poi mandarle il play (l'apertura metteva in pausa il
+     * launcher, che annullava i callback). Risultato: non ripartiva mai.</p>
+     *
+     * <p>Ora: a ogni accensione (primo resume, ritorno dopo una pausa lunga, boot) si
+     * prova per circa un minuto, ogni 2 secondi, a mandare play direttamente alla
+     * sessione dell'ultima app che stava riproducendo; se dopo qualche secondo quella
+     * sessione non esiste ancora, si riapre l'app e si continua a provare finche' non
+     * suona. I tentativi non si annullano quando il launcher va in pausa, perche' e'
+     * proprio l'apertura del player a metterlo in pausa. Si fermano appena qualcosa
+     * suona, se il guidatore preme play/pausa, o a tempo scaduto.</p>
      */
+    private static final long RESUME_RETRY_MS = 2_000L;
+    private static final int RESUME_MAX_ATTEMPTS = 30;
+    /** Dopo quanti tentativi senza sessione si riapre l'ultima app audio. */
+    private static final int RESUME_LAUNCH_AFTER = 4;
+    /** Pausa oltre la quale il ritorno in primo piano conta come riaccensione. */
+    private static final long RESUME_LONG_PAUSE_MS = 45_000L;
+
     private final Runnable resumePlayback = new Runnable() {
         @Override
         public void run() {
-            if (!resumed || isPlaying()) return;
-            MediaKeys.send(MainActivity.this, MediaKeys.PLAY);
-            clockHandler.postDelayed(resumeFallback, 2_500L);
+            if (!resumeRunning) return;
+            String playingPackage = MediaSessions.playingPackage(MainActivity.this);
+            if (playingPackage != null || isPlaying()) {
+                if (playingPackage != null) prefs.setLastMediaPackage(playingPackage);
+                stopResume();
+                return;
+            }
+            resumeAttempts++;
+            if (resumeAttempts > RESUME_MAX_ATTEMPTS) {
+                stopResume();
+                return;
+            }
+            boolean sent = MediaSessions.play(MainActivity.this, prefs.lastMediaPackage());
+            if (!sent) {
+                // Nessuna sessione raggiungibile (o manca l'accesso alle notifiche):
+                // il tasto media generico resta l'ultima possibilita', il sistema lo
+                // consegna all'app che possedeva la sessione.
+                MediaKeys.send(MainActivity.this, MediaKeys.PLAY);
+            }
+            if (!resumeLaunchedApp && resumeAttempts >= RESUME_LAUNCH_AFTER) {
+                resumeLaunchedApp = true;
+                launchLastAudioApp();
+            }
+            clockHandler.postDelayed(this, RESUME_RETRY_MS);
         }
     };
 
-    /** No media session answered the play key: fall back to the app the driver used last. */
-    private final Runnable resumeFallback = new Runnable() {
-        @Override
-        public void run() {
-            if (!resumed || isPlaying()) return;
-            String target = prefs.lastAudio();
-            if (target != null) LauncherActions.launchComponent(MainActivity.this, target);
+    /** Avvia (o riavvia) i tentativi di ripresa, se l'opzione e' attiva. */
+    private void scheduleResume() {
+        if (prefs == null || !prefs.resumeMedia() || resumeRunning) return;
+        resumeRunning = true;
+        resumeAttempts = 0;
+        resumeLaunchedApp = false;
+        clockHandler.postDelayed(resumePlayback, 1_200L);
+    }
+
+    private void stopResume() {
+        resumeRunning = false;
+        clockHandler.removeCallbacks(resumePlayback);
+    }
+
+    /** Riapre l'ultima app audio conosciuta, in modo che ricrei la sua sessione. */
+    private void launchLastAudioApp() {
+        String target = prefs.lastAudio();
+        if (target != null && LauncherActions.launchComponent(this, target)) return;
+        if (LauncherActions.launchPackage(this, prefs.lastMediaPackage())) return;
+        // Mai aperta nessuna app audio dal launcher: prova con quelle configurate.
+        if (prefs.musicTarget() != null
+                && LauncherActions.launchComponent(this, prefs.musicTarget())) return;
+        if (prefs.radioTarget() != null) {
+            LauncherActions.launchComponent(this, prefs.radioTarget());
         }
-    };
+    }
 
     /** Level bars only dance while something is actually playing. */
     private final Runnable audioTick = new Runnable() {
         @Override
         public void run() {
             boolean playing = audioManager != null && audioManager.isMusicActive();
+            if (playing) {
+                String playingPackage = MediaSessions.playingPackage(MainActivity.this);
+                if (playingPackage != null) prefs.setLastMediaPackage(playingPackage);
+            }
             if (clockBars != null) clockBars.setRunning(playing);
             refreshNowPlaying(playing);
             clockHandler.postDelayed(this, 1_500L);
@@ -177,11 +247,13 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         askPhoneAccess();
         applyImmersive();
         resumed = true;
-        // Once per launch, not on every resume: coming back from an app must not start music.
-        if (!startupChecked) {
-            startupChecked = true;
-            if (prefs.resumeMedia()) clockHandler.postDelayed(resumePlayback, 3_000L);
-        }
+        // Ripresa a ogni accensione: al primo avvio e quando si torna dopo una pausa
+        // lunga (l'autoradio era sospesa a auto spenta). Il ritorno rapido da un'app
+        // non deve far ripartire la musica se il guidatore l'aveva messa in pausa.
+        long pausedFor = pausedAtElapsed == 0L ? 0L
+                : SystemClock.elapsedRealtime() - pausedAtElapsed;
+        if (firstResume || pausedFor >= RESUME_LONG_PAUSE_MS) scheduleResume();
+        firstResume = false;
     }
 
     @Override
@@ -191,8 +263,9 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         clockHandler.removeCallbacks(clockTick);
         clockHandler.removeCallbacks(audioTick);
         clockHandler.removeCallbacks(volumeTick);
-        clockHandler.removeCallbacks(resumePlayback);
-        clockHandler.removeCallbacks(resumeFallback);
+        // I tentativi di ripresa NON si annullano qui: aprire il player mette in pausa
+        // il launcher, ed e' proprio dopo quell'apertura che serve mandare il play.
+        pausedAtElapsed = SystemClock.elapsedRealtime();
         resumed = false;
         if (clockBars != null) clockBars.setRunning(false);
         unregisterVolumeObserver();
@@ -201,9 +274,20 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
 
     @Override
     protected void onDestroy() {
+        stopResume();
         super.onDestroy();
         // The call screen is anchored to this activity's windows.
         if (callWatch != null) callWatch.stop();
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        // Arrivo dal ricevitore di boot: e' un'accensione, la traccia deve ripartire.
+        if (intent != null && intent.getBooleanExtra(BootReceiver.EXTRA_AUTO_RESUME, false)) {
+            scheduleResume();
+        }
     }
 
     @Override
@@ -514,6 +598,9 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         box.setClickable(true);
         box.setFocusable(true);
         box.setOnClickListener(v -> {
+            // Il guidatore ha preso in mano la riproduzione: niente ripresa automatica
+            // che gli vada contro.
+            if (primary) stopResume();
             MediaKeys.send(this, keyCode);
             if (primary) togglePlayPause();
         });
@@ -890,7 +977,11 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         filter.addAction(VOLUME_CHANGED_ACTION);
         filter.addAction(AudioManager.RINGER_MODE_CHANGED_ACTION);
         try {
-            registerReceiver(volumeReceiver, filter);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(volumeReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+            } else {
+                registerReceiver(volumeReceiver, filter);
+            }
         } catch (Exception ignored) {
             // Receiver already registered or blocked by the unit.
         }

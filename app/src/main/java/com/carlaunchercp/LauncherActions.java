@@ -73,6 +73,21 @@ public final class LauncherActions {
         }
     }
 
+    /** Apre l'app dal solo package, quando non si conosce il componente esatto. */
+    public static boolean launchPackage(Context context, String packageName) {
+        if (packageName == null || packageName.isEmpty()) return false;
+        try {
+            Intent intent = context.getPackageManager().getLaunchIntentForPackage(packageName);
+            if (intent == null) return false;
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                    | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+            context.startActivity(intent);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     /** Saved radio app first, then known head-unit packages. Remembers what worked. */
     public static boolean openRadio(Context context, Prefs prefs) {
         String saved = prefs.radioTarget();
@@ -94,7 +109,12 @@ public final class LauncherActions {
         Intent music = new Intent(Intent.ACTION_MAIN);
         music.addCategory(Intent.CATEGORY_APP_MUSIC);
         music.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
-        if (context.getPackageManager().resolveActivity(music, 0) != null) {
+        ResolveInfo resolved = context.getPackageManager().resolveActivity(music, 0);
+        if (resolved != null && resolved.activityInfo != null) {
+            // Ricorda quale app e' stata aperta davvero: senza, "ultima app audio"
+            // restava vuota o vecchia e alla riaccensione non ripartiva nulla.
+            prefs.setMusicTarget(resolved.activityInfo.packageName + "/"
+                    + resolved.activityInfo.name);
             try {
                 context.startActivity(music);
                 return true;
