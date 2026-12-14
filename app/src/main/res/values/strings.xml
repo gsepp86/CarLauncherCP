@@ -85,6 +85,15 @@
     <string name="bt_audio_title">Phone audio in the speakers</string>
     <string name="bt_audio_hint">When the phone plays a voice message or Bluetooth audio, the head unit switches to the Bluetooth source by itself and then switches back. During the voice message the local track is lowered and the Bluetooth volume is raised, then everything goes back as it was.</string>
     <string name="bt_diagnostic_label">Last diagnostic:</string>
+    <string name="bt_overlay_generic_title">Voice message playing</string>
+    <string name="bt_overlay_subtitle">Phone audio</string>
+    <string name="bt_overlay_return">Back</string>
+    <string name="bt_overlay_settings_title">Voice message overlay</string>
+    <string name="bt_overlay_allow">Allow overlay</string>
+    <string name="bt_overlay_active">On</string>
+    <string name="bt_overlay_status_active">On: during a voice message an overlay covers the original Bluetooth app, with the track title when available and a big Back button.</string>
+    <string name="bt_overlay_status_missing">Not allowed: during a voice message the original Bluetooth app stays visible. Tap Allow overlay and turn on \"display over other apps\" for Car Launcher CP.</string>
+    <string name="bt_overlay_settings_unavailable">This firmware does not open the \"display over other apps\" settings.</string>
     <string name="call_unknown">Call</string>
     <string name="call_incoming">Incoming call</string>
     <string name="call_active">Call in progress</string>

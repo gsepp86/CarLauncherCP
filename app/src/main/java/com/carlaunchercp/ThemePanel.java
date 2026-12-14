@@ -299,6 +299,38 @@ public final class ThemePanel {
                 13.5f, 0xFFB8C1D1, Ui.medium(activity));
         root.addView(btAudioHint);
 
+        // Overlay messaggio vocale: copre l'app Bluetooth originale durante
+        // il vocale. Serve il permesso "sopra le altre app": qui si vede se
+        // e' concesso e si apre la schermata di sistema per concederlo.
+        LinearLayout overlayRow = new LinearLayout(activity);
+        overlayRow.setOrientation(LinearLayout.HORIZONTAL);
+        overlayRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams overlayRowLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        overlayRowLp.topMargin = Ui.dp(activity, 12);
+        TextView overlayTitle = Ui.text(activity,
+                activity.getString(R.string.bt_overlay_settings_title),
+                18f, 0xFFE6EBF4, Ui.medium(activity));
+        overlayRow.addView(overlayTitle, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        final TextView overlayButton = pill(activity, current, "", false, null);
+        overlayButton.setOnClickListener(v -> {
+            try {
+                activity.startActivity(new Intent(
+                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:" + activity.getPackageName())));
+            } catch (Exception e) {
+                Toast.makeText(activity, R.string.bt_overlay_settings_unavailable,
+                        Toast.LENGTH_LONG).show();
+            }
+        });
+        overlayRow.addView(overlayButton);
+        root.addView(overlayRow, overlayRowLp);
+
+        final TextView overlayStatus = Ui.text(activity, "",
+                13.5f, 0xFFB8C1D1, Ui.medium(activity));
+        root.addView(overlayStatus);
+
         final TextView btAudioStatus = Ui.text(activity, btAudio.statusText(),
                 14.5f, 0xFFE6EBF4, Ui.medium(activity));
         LinearLayout.LayoutParams btAudioStatusLp = new LinearLayout.LayoutParams(
@@ -319,6 +351,14 @@ public final class ThemePanel {
             stylePill(btAudioOn, current, enabled);
             stylePill(btAudioOff, current, !enabled);
             btAudioStatus.setText(btAudio.statusText());
+            boolean overlayGranted = btAudio.overlayPermissionGranted();
+            overlayButton.setText(activity.getString(overlayGranted
+                    ? R.string.bt_overlay_active : R.string.bt_overlay_allow));
+            stylePill(overlayButton, current, overlayGranted);
+            overlayButton.setClickable(!overlayGranted);
+            overlayStatus.setText(activity.getString(overlayGranted
+                    ? R.string.bt_overlay_status_active
+                    : R.string.bt_overlay_status_missing));
             String diagnostic = btAudio.diagnosticText();
             if (diagnostic == null || diagnostic.isEmpty()) {
                 btAudioDiagnostic.setVisibility(View.GONE);

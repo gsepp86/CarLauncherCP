@@ -13,8 +13,11 @@ import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.graphics.PixelFormat;
 import android.media.AudioManager;
+import android.media.MediaMetadata;
 import android.media.session.MediaController;
 import android.media.session.MediaSessionManager;
 import android.media.session.PlaybackState;
@@ -28,6 +31,8 @@ import android.telephony.TelephonyManager;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
+import android.view.ViewGroup;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -124,6 +129,17 @@ import java.util.Map;
  * diagnostica mostra prima/durante/dopo: se il livello Android risulta
  * alzato ma il suono resta basso, il calo e' nel guadagno MCU/firmware, che
  * un'app normale non puo' comandare.</p>
+ *
+ * <p>Overlay messaggio vocale: solo il proprietario del claim, se il permesso
+ * "sopra le altre app" e' concesso, copre l'app Bluetooth originale con un
+ * overlay a schermo intero (titolo dai metadati della sessione media
+ * Bluetooth se ci sono, altrimenti testo generico: mai un nome app inventato,
+ * WhatsApp/Telegram/altre non sono distinguibili), animazione equalizzatore
+ * leggera e tasto grande Torna. Senza permesso il comportamento resta quello
+ * di prima: nessuna indicazione, nessun crash; il permesso si concede da
+ * Impostazioni &gt; Telefono Bluetooth. L'overlay viene rimosso a fine audio,
+ * al ritorno manuale, allo spegnimento dell'interruttore e se parte una
+ * chiamata; con vocali consecutivi resta su e aggiorna solo il titolo.</p>
  */
 public final class BtAudio {
 
@@ -248,7 +264,12 @@ public final class BtAudio {
     private boolean a2dpProxyUnavailable;
     private long a2dpProxyRetryAt;
 
-    private View overlayPill;
+    private View overlayRoot;
+    private TextView overlayTitle;
+    private TextView overlaySubtitle;
+    private EqBarsView overlayEq;
+    /** Perche' l'overlay non e' stato mostrato (diagnostica onesta). */
+    private String overlayError;
     private final Map<String, MediaController> watchedSessions = new HashMap<>();
 
     private final Runnable claimRunnable = this::doClaimAndSwitch;
@@ -370,6 +391,10 @@ public final class BtAudio {
                     + "questo audio non finisce.");
             notifyListener();
         }
+        // Anche senza ritorno manuale: se l'utente torna dalle impostazioni
+        // di sistema (permesso overlay appena concesso), la schermata
+        // impostazioni aggiorna lo stato della riga overlay.
+        notifyListener();
     }
 
     public void onLauncherPaused() {
@@ -381,6 +406,11 @@ public final class BtAudio {
     /** Preferenza persistente dell'interruttore. Attiva di serie. */
     public boolean preferenceEnabled() {
         return prefs.getBoolean(K_ENABLED, true);
+    }
+
+    /** Permesso "sopra le altre app" per l'overlay che copre l'app Bluetooth. */
+    public boolean overlayPermissionGranted() {
+        return Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(appContext);
     }
 
     /** Stato in parole chiare da mostrare sotto l'interruttore. */
@@ -400,7 +430,10 @@ public final class BtAudio {
         return "Stato: in ascolto dell'audio Bluetooth del telefono."
                 + (target == null
                         ? " Sorgente Bluetooth non ancora individuata."
-                        : " Sorgente Bluetooth: " + target + ".");
+                        : " Sorgente Bluetooth: " + target + ".")
+                + (overlayPermissionGranted() ? ""
+                        : " Overlay messaggio vocale non concesso: durante il "
+                                + "vocale si vedrà l'app Bluetooth originale.");
     }
 
     /** Ultimo evento, sorgente trovata ed esito, per le impostazioni. Puo' essere null. */
@@ -539,6 +572,13 @@ public final class BtAudio {
             try {
                 controller.registerCallback(new MediaController.Callback() {
                     @Override
+                    public void onMetadataChanged(MediaMetadata metadata) {
+                        // Titolo arrivato/cambiato a vocale in corso (o traccia
+                        // successiva): aggiorna solo i testi, l'overlay resta su.
+                        if (overlayRoot != null) updateOverlayTexts();
+                    }
+
+                    @Override
                     public void onPlaybackStateChanged(PlaybackState state) {
                         if (state == null) return;
                         int value = state.getState();
@@ -572,12 +612,15 @@ public final class BtAudio {
      * non consegnano il broadcast alle app normali.
      */
     private void pollA2dpPlaying() {
-        if (volumeApplied) {
+        if (volumeApplied || overlayRoot != null) {
             if (callActive()) {
+                // Chiamata partita durante il vocale: volume a posto e overlay
+                // via, cosi' la schermata di chiamata resta visibile.
                 restorePhoneVolume("chiamata in corso");
+                removeOverlay();
                 saveEvent("chiamata in corso durante l'audio telefono: "
-                        + "volume ripristinato");
-            } else {
+                        + "volume ripristinato, overlay rimosso");
+            } else if (volumeApplied) {
                 checkManualVolume();
             }
         }
@@ -719,6 +762,11 @@ public final class BtAudio {
         handler.removeCallbacks(returnRunnable);
         if (switchedByUs) {
             broadcastClaim(STATE_CLAIM);
+            // Vocale consecutivo: niente avanti-e-indietro dell'overlay,
+            // si aggiorna solo il titolo. Se non era stato mostrato (es.
+            // permesso concesso nel frattempo) si prova ora, una volta.
+            if (overlayRoot != null) updateOverlayTexts();
+            else if (!userReturnedManually) showOverlay();
             return;
         }
         if (claimPending || suppressUntilStop) return;
@@ -800,8 +848,15 @@ public final class BtAudio {
                 + (wasForegroundAtSwitch
                         ? " dal launcher." : " da un'altra schermata.")
                 + (launched ? "" : " L'apertura ha dato errore.")
-                + (overlay ? "" : " Indicazione «Audio telefono» non mostrata: "
-                        + "manca il permesso «sopra le altre app»."));
+                + (overlay
+                        ? " Overlay messaggio vocale mostrato sopra l'app Bluetooth."
+                        : " Overlay messaggio vocale non mostrato: "
+                                + (overlayError != null ? overlayError
+                                        : "manca il permesso «sopra le altre app» "
+                                                + "(concedilo in Impostazioni > "
+                                                + "Telefono Bluetooth > Overlay "
+                                                + "messaggio vocale)")
+                                + ": si vede l'app Bluetooth originale."));
         notifyListener();
         // Verifica onesta: se eravamo in primo piano e restiamo in primo piano,
         // il firmware ha probabilmente bloccato l'apertura da background.
@@ -1185,55 +1240,263 @@ public final class BtAudio {
         }
     }
 
-    // ------------------------------------------------------------------ indicazione discreta
+    // ------------------------------------------------------------------ overlay messaggio vocale
 
-    /** Piccola pillola in basso «Audio telefono • Torna», mai sul titolo. */
+    /**
+     * Overlay a schermo intero che nasconde l'app Bluetooth originale durante
+     * l'audio telefono: titolo grande dai metadati della sessione media
+     * Bluetooth se disponibili, altrimenti "Messaggio vocale in riproduzione"
+     * con sottotitolo "Audio telefono" (l'app di provenienza non e'
+     * distinguibile e non viene inventata), equalizzatore animato e tasto
+     * grande Torna. Solo il proprietario del claim lo mostra. Se e' gia'
+     * visibile aggiorna solo i testi (vocali consecutivi senza oscillazioni).
+     * Senza permesso overlay: nessun crash, comportamento di prima.
+     */
     private boolean showOverlay() {
-        removeOverlay();
-        if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(appContext)) {
-            return false;
+        if (overlayRoot != null) {
+            updateOverlayTexts();
+            return true;
         }
+        overlayError = null;
+        if (!overlayPermissionGranted()) return false;
         try {
-            TextView pill = Ui.text(appContext, "Audio telefono  •  Torna", 16f,
-                    0xFFF4F7FB, Ui.displayBold(appContext));
-            pill.setGravity(Gravity.CENTER);
-            pill.setPadding(Ui.dp(appContext, 20), Ui.dp(appContext, 10),
-                    Ui.dp(appContext, 20), Ui.dp(appContext, 10));
-            pill.setBackground(Ui.shape(0xE61B2432, 999f, appContext, 0x59FFFFFF, 1.5f));
-            pill.setClickable(true);
-            pill.setOnClickListener(v -> returnNowFromOverlay());
+            LinearLayout root = new LinearLayout(appContext);
+            root.setOrientation(LinearLayout.VERTICAL);
+            root.setGravity(Gravity.CENTER);
+            // Opaco, stesso colore scuro della vecchia pillola: l'app
+            // Bluetooth sotto non si deve vedere.
+            root.setBackgroundColor(0xFF1B2432);
+            root.setPadding(Ui.dp(appContext, 40), Ui.dp(appContext, 32),
+                    Ui.dp(appContext, 40), Ui.dp(appContext, 32));
+
+            overlayTitle = Ui.text(appContext, "", 44f, 0xFFF4F7FB,
+                    Ui.displayBold(appContext));
+            overlayTitle.setGravity(Gravity.CENTER);
+            overlayTitle.setMaxLines(3);
+            overlayTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            root.addView(overlayTitle, centeredLp(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 0));
+
+            overlaySubtitle = Ui.text(appContext, "", 24f, 0xFFBEC8D8,
+                    Ui.medium(appContext));
+            overlaySubtitle.setGravity(Gravity.CENTER);
+            overlaySubtitle.setMaxLines(2);
+            overlaySubtitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            root.addView(overlaySubtitle, centeredLp(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 8));
+
+            overlayEq = new EqBarsView(appContext);
+            root.addView(overlayEq, centeredLp(Ui.dp(appContext, 240),
+                    Ui.dp(appContext, 84), 26));
+
+            TextView back = Ui.text(appContext,
+                    overlayString(R.string.bt_overlay_return), 24f, 0xFF141C28,
+                    Ui.displayBold(appContext));
+            back.setGravity(Gravity.CENTER);
+            back.setPadding(Ui.dp(appContext, 56), Ui.dp(appContext, 16),
+                    Ui.dp(appContext, 56), Ui.dp(appContext, 16));
+            back.setBackground(Ui.shape(0xFFF4F7FB, 999f, appContext, 0, 0));
+            back.setClickable(true);
+            back.setOnClickListener(v -> returnNowFromOverlay());
+            root.addView(back, centeredLp(ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 30));
+
+            updateOverlayTexts();
+
             WindowManager.LayoutParams params = new WindowManager.LayoutParams(
-                    WindowManager.LayoutParams.WRAP_CONTENT,
-                    WindowManager.LayoutParams.WRAP_CONTENT,
+                    WindowManager.LayoutParams.MATCH_PARENT,
+                    WindowManager.LayoutParams.MATCH_PARENT,
                     Build.VERSION.SDK_INT >= 26
                             ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
                             : WindowManager.LayoutParams.TYPE_PHONE,
-                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                    // NOT_FOCUSABLE: i tasti volume dell'autoradio restano liberi.
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                            | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                     PixelFormat.TRANSLUCENT);
-            params.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
-            params.y = Ui.dp(appContext, 18);
+            params.gravity = Gravity.CENTER;
             WindowManager windows = (WindowManager)
                     appContext.getSystemService(Context.WINDOW_SERVICE);
-            if (windows == null) return false;
-            windows.addView(pill, params);
-            overlayPill = pill;
+            if (windows == null) {
+                overlayError = "WindowManager non disponibile";
+                clearOverlayRefs();
+                return false;
+            }
+            windows.addView(root, params);
+            overlayRoot = root;
+            overlayEq.start();
             return true;
         } catch (Exception e) {
-            overlayPill = null;
+            // Diagnostica onesta: il chiamante la mette nell'esito mostrato
+            // nelle impostazioni, nessun falso successo.
+            overlayError = "il sistema ha rifiutato l'overlay (" + describe(e) + ")";
+            // Se addView era gia' riuscito, non lasciare la vista appesa.
+            removeOverlay();
             return false;
         }
     }
 
+    private LinearLayout.LayoutParams centeredLp(int width, int height, int topMarginDp) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(width, height);
+        lp.gravity = Gravity.CENTER_HORIZONTAL;
+        lp.topMargin = Ui.dp(appContext, topMarginDp);
+        return lp;
+    }
+
+    /** Testi dell'overlay dai metadati Bluetooth, o generici se non ci sono. */
+    private void updateOverlayTexts() {
+        if (overlayTitle == null || overlaySubtitle == null) return;
+        String title = null;
+        String artist = null;
+        // Preferisce la sessione in riproduzione con un titolo; in ripiego
+        // qualsiasi sessione Bluetooth con un titolo.
+        for (int pass = 0; pass < 2 && title == null; pass++) {
+            for (MediaController controller : watchedSessions.values()) {
+                if (controller == null) continue;
+                try {
+                    if (pass == 0) {
+                        PlaybackState state = controller.getPlaybackState();
+                        if (state == null
+                                || (state.getState() != PlaybackState.STATE_PLAYING
+                                        && state.getState() != PlaybackState.STATE_BUFFERING)) {
+                            continue;
+                        }
+                    }
+                    MediaMetadata metadata = controller.getMetadata();
+                    if (metadata == null) continue;
+                    String candidate = trimToNull(
+                            metadata.getString(MediaMetadata.METADATA_KEY_TITLE));
+                    if (candidate == null) continue;
+                    title = candidate;
+                    artist = trimToNull(
+                            metadata.getString(MediaMetadata.METADATA_KEY_ARTIST));
+                    break;
+                } catch (Exception ignored) {
+                    // Sessione morta o metadati rifiutati: si prova la prossima.
+                }
+            }
+        }
+        if (title != null) {
+            overlayTitle.setText(title);
+            overlaySubtitle.setText(artist != null ? artist
+                    : overlayString(R.string.bt_overlay_subtitle));
+        } else {
+            overlayTitle.setText(overlayString(R.string.bt_overlay_generic_title));
+            overlaySubtitle.setText(overlayString(R.string.bt_overlay_subtitle));
+        }
+    }
+
+    private static String trimToNull(String value) {
+        if (value == null) return null;
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    /** Stringa nella lingua dell'app (activity agganciata), ripiego sul sistema. */
+    private String overlayString(int resId) {
+        Activity activity = activityRef.get();
+        Context context = activity != null ? activity : appContext;
+        try {
+            return context.getString(resId);
+        } catch (Exception e) {
+            return appContext.getString(resId);
+        }
+    }
+
+    private void clearOverlayRefs() {
+        if (overlayEq != null) overlayEq.stop();
+        overlayRoot = null;
+        overlayTitle = null;
+        overlaySubtitle = null;
+        overlayEq = null;
+    }
+
+    /**
+     * Rimozione garantita dell'overlay (e stop dell'animazione): chiamata a
+     * fine audio/ritorno (finishReturn), ritorno manuale al launcher,
+     * interruttore spento e chiamata in corso. Mai appeso.
+     */
     private void removeOverlay() {
-        if (overlayPill == null) return;
+        if (overlayRoot == null) {
+            clearOverlayRefs();
+            return;
+        }
+        View root = overlayRoot;
+        clearOverlayRefs();
         try {
             WindowManager windows = (WindowManager)
                     appContext.getSystemService(Context.WINDOW_SERVICE);
-            if (windows != null) windows.removeView(overlayPill);
+            if (windows != null) windows.removeView(root);
         } catch (Exception ignored) {
             // Gia' rimossa dal sistema.
         }
-        overlayPill = null;
+    }
+
+    /**
+     * Equalizzatore leggero: 7 barre ridisegnate ogni 120 ms con postDelayed
+     * solo mentre l'overlay e' visibile. Niente thread: stop garantito alla
+     * rimozione e in onDetachedFromWindow.
+     */
+    private static final class EqBarsView extends View implements Runnable {
+        private static final int BARS = 7;
+        private static final long FRAME_MS = 120L;
+        private static final int[] COLORS = {
+                0xFF8ECBFF, 0xFFB7DCFF, 0xFFF4F7FB, 0xFFFFFFFF,
+                0xFFF4F7FB, 0xFFB7DCFF, 0xFF8ECBFF
+        };
+
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private float phase;
+        private boolean running;
+
+        EqBarsView(Context context) {
+            super(context);
+        }
+
+        void start() {
+            if (running) return;
+            running = true;
+            removeCallbacks(this);
+            post(this);
+        }
+
+        void stop() {
+            running = false;
+            removeCallbacks(this);
+        }
+
+        @Override
+        public void run() {
+            if (!running) return;
+            phase += 0.55f;
+            invalidate();
+            postDelayed(this, FRAME_MS);
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            stop();
+            super.onDetachedFromWindow();
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            int width = getWidth();
+            int height = getHeight();
+            if (width <= 0 || height <= 0) return;
+            float slot = width / (float) BARS;
+            float barWidth = slot * 0.45f;
+            float centerY = height / 2f;
+            for (int i = 0; i < BARS; i++) {
+                double level = 0.25 + 0.75 * Math.abs(Math.sin(phase + i * 0.9));
+                float barHeight = (float) (height * level);
+                float left = i * slot + (slot - barWidth) / 2f;
+                paint.setColor(COLORS[i]);
+                canvas.drawRoundRect(left, centerY - barHeight / 2f,
+                        left + barWidth, centerY + barHeight / 2f,
+                        barWidth / 2f, barWidth / 2f, paint);
+            }
+        }
     }
 
     // ------------------------------------------------------------------ utilita'
