@@ -83,7 +83,7 @@
     <string name="bt_hfp_off_title">Disable calls (Bluetooth music only)</string>
     <string name="bt_hfp_off_hint">Turns off the head unit hands-free channel (HFP) while keeping Bluetooth music on: WhatsApp voice messages use the phone microphone. While it is on, phone calls do not go through the head unit hands-free.</string>
     <string name="bt_audio_title">Phone audio in the speakers</string>
-    <string name="bt_audio_hint">When the phone plays a voice message or Bluetooth audio, the head unit switches to the Bluetooth source by itself and then switches back.</string>
+    <string name="bt_audio_hint">When the phone plays a voice message or Bluetooth audio, the head unit switches to the Bluetooth source by itself and then switches back. During the voice message the local track is lowered and the Bluetooth volume is raised, then everything goes back as it was.</string>
     <string name="bt_diagnostic_label">Last diagnostic:</string>
     <string name="call_unknown">Call</string>
     <string name="call_incoming">Incoming call</string>

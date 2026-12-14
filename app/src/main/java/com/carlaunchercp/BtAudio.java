@@ -108,6 +108,22 @@ import java.util.Map;
  *
  * <p>Durante una chiamata HFP attiva non si commuta. L'interruttore HFP
  * esistente, la schermata di chiamata e la ripresa all'avvio non sono toccati.</p>
+ *
+ * <p>Volume: aprendo la sorgente Bluetooth il volume generale cala molto
+ * (guadagno di sorgente del firmware / ducking dell'app Bluetooth: questo
+ * codice non abbassa mai il volume di sistema). Solo l'app proprietaria del
+ * claim alza STREAM_MUSIC all'85% del massimo durante l'audio telefono,
+ * salvando il livello precedente (anche su disco, per ripristinarlo se l'app
+ * viene chiusa a meta') e ripristinandolo esattamente a fine audio, al
+ * ritorno manuale, allo spegnimento dell'interruttore o se parte una
+ * chiamata. Nei primi 2,5 secondi, se il firmware riabbassa il volume dopo
+ * l'apertura della sorgente, il livello viene riapplicato; dopo, un cambio
+ * di volume e' considerato manuale e non viene contrastato ne' annullato al
+ * ripristino. La traccia locale la abbassa al 12% e la mette in pausa
+ * CarPlayer (anche da seguace); il launcher non ha un player proprio. La
+ * diagnostica mostra prima/durante/dopo: se il livello Android risulta
+ * alzato ma il suono resta basso, il calo e' nel guadagno MCU/firmware, che
+ * un'app normale non puo' comandare.</p>
  */
 public final class BtAudio {
 
@@ -176,6 +192,14 @@ public final class BtAudio {
     private static final String K_LAST_EVENT = "bt_audio_last_event";
     private static final String K_LAST_RESULT = "bt_audio_last_result";
     private static final String K_TARGET = "bt_audio_target";
+    private static final String K_VOLUME = "bt_audio_volume";
+    private static final String K_VOL_SAVED = "bt_audio_vol_saved";
+    private static final String K_VOL_APPLIED = "bt_audio_vol_applied";
+    private static final String K_VOL_MUTED = "bt_audio_vol_muted";
+    /** Livello STREAM_MUSIC durante l'audio telefono: 85% del massimo. */
+    private static final int VOLUME_PERCENT = 85;
+    private static final long VOLUME_GUARD_MS = 700L;
+    private static final long VOLUME_SETTLE_MS = 2_500L;
 
     private static BtAudio instance;
 
@@ -204,6 +228,16 @@ public final class BtAudio {
     private String otherClaimOwner;
     private long otherClaimExpiresAt;
 
+    // Gestione volume durante l'audio telefono (solo proprietario del claim).
+    private boolean volumeApplied;
+    private int savedVolume = -1;
+    private int appliedVolume = -1;
+    private int volumeMax;
+    private boolean wasMuted;
+    private long volumeAppliedAt;
+    private boolean manualVolumeAdopted;
+    private String volumeDiag;
+
     // Diagnostica onesta per le impostazioni.
     private String lastEvent;
     private String lastResult;
@@ -225,6 +259,31 @@ public final class BtAudio {
             if (!switchedByUs) return;
             broadcastClaim(STATE_CLAIM);
             handler.postDelayed(this, CLAIM_RENEW_MS);
+        }
+    };
+    private final Runnable volumeGuardRunnable = () -> {
+        if (!volumeApplied || manualVolumeAdopted) return;
+        AudioManager audio = audioManager();
+        if (audio == null) return;
+        try {
+            int current = audio.getStreamVolume(AudioManager.STREAM_MUSIC);
+            if (current == appliedVolume) return;
+            long elapsed = SystemClock.elapsedRealtime() - volumeAppliedAt;
+            if (elapsed <= VOLUME_SETTLE_MS && current < appliedVolume) {
+                // Calo del firmware subito dopo l'apertura sorgente:
+                // riapplico il livello una volta, senza inseguirlo oltre.
+                audio.setStreamVolume(AudioManager.STREAM_MUSIC, appliedVolume, 0);
+                int readback = audio.getStreamVolume(AudioManager.STREAM_MUSIC);
+                saveVolumeDiag("il volume era calato a " + current + "/" + volumeMax
+                        + " aprendo la sorgente Bluetooth, riapplicato "
+                        + readback + "/" + volumeMax
+                        + " (prima " + savedVolume + "/" + volumeMax + ")");
+                appliedVolume = readback;
+            } else {
+                adoptManualVolume(current);
+            }
+        } catch (Exception ignored) {
+            // Lettura volume rifiutata dal firmware: resta la diagnostica.
         }
     };
     private final Runnable pollRunnable = new Runnable() {
@@ -265,6 +324,7 @@ public final class BtAudio {
     private BtAudio(Context context) {
         appContext = context.getApplicationContext();
         prefs = appContext.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE);
+        volumeDiag = prefs.getString(K_VOLUME, null);
         lastEvent = prefs.getString(K_LAST_EVENT, null);
         lastResult = prefs.getString(K_LAST_RESULT, null);
         targetDescription = prefs.getString(K_TARGET, null);
@@ -284,6 +344,7 @@ public final class BtAudio {
         remember(activity);
         if (started) return;
         started = true;
+        restorePendingVolumeOnInit();
         registerReceiver();
         registerSessionListener();
         if (preferenceEnabled()) {
@@ -301,6 +362,7 @@ public final class BtAudio {
             // e non ricommutare finche' questo audio non finisce.
             userReturnedManually = true;
             suppressUntilStop = true;
+            restorePhoneVolume("ritorno manuale");
             removeOverlay();
             handler.removeCallbacks(returnRunnable);
             saveResult("Sei tornato tu al launcher durante l'audio del telefono: "
@@ -353,6 +415,18 @@ public final class BtAudio {
             if (text.length() > 0) text.append('\n');
             text.append("Esito: ").append(lastResult);
         }
+        if (volumeDiag != null) {
+            if (text.length() > 0) text.append('\n');
+            text.append("Volume: ").append(volumeDiag);
+        }
+        if (text.length() > 0) {
+            text.append("\nSe il livello qui sopra risulta alzato ma il vocale "
+                    + "resta basso, il calo è nel guadagno della sorgente "
+                    + "Bluetooth dell'autoradio (firmware/MCU), che un'app "
+                    + "normale non può comandare: in quel caso alza il volume "
+                    + "della sorgente Bluetooth dalle impostazioni audio "
+                    + "dell'autoradio, se c'è.");
+        }
         return text.length() == 0 ? null : text.toString();
     }
 
@@ -380,6 +454,7 @@ public final class BtAudio {
             handler.removeCallbacks(returnRunnable);
             handler.removeCallbacks(pollRunnable);
             claimPending = false;
+            restorePhoneVolume("interruttore spento");
             if (switchedByUs) {
                 finishReturn(true);
             } else {
@@ -497,6 +572,15 @@ public final class BtAudio {
      * non consegnano il broadcast alle app normali.
      */
     private void pollA2dpPlaying() {
+        if (volumeApplied) {
+            if (callActive()) {
+                restorePhoneVolume("chiamata in corso");
+                saveEvent("chiamata in corso durante l'audio telefono: "
+                        + "volume ripristinato");
+            } else {
+                checkManualVolume();
+            }
+        }
         if (!preferenceEnabled() || !hasBluetoothPermission()) return;
         try {
             PowerManager power = (PowerManager)
@@ -702,6 +786,7 @@ public final class BtAudio {
         broadcastClaim(STATE_CLAIM);
         wasForegroundAtSwitch = launcherResumed;
         userReturnedManually = false;
+        applyPhoneVolume();
         boolean launched = launchComponent(target);
         switchedByUs = true;
         switchedAtElapsed = SystemClock.elapsedRealtime();
@@ -735,6 +820,7 @@ public final class BtAudio {
     private void finishReturn(boolean immediate) {
         handler.removeCallbacks(returnRunnable);
         handler.removeCallbacks(renewRunnable);
+        restorePhoneVolume(immediate ? "ritorno immediato" : "fine audio");
         boolean wasSwitched = switchedByUs;
         boolean manual = userReturnedManually;
         switchedByUs = false;
@@ -786,6 +872,164 @@ public final class BtAudio {
     private void returnNowFromOverlay() {
         suppressUntilStop = phonePlaying;
         finishReturn(true);
+    }
+
+    // ------------------------------------------------------------------ volume telefono
+
+    private AudioManager audioManager() {
+        try {
+            return (AudioManager) appContext.getSystemService(Context.AUDIO_SERVICE);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /**
+     * Alza STREAM_MUSIC all'85% del massimo (mai abbassarlo sotto il livello
+     * scelto dall'utente) per compensare il calo di guadagno della sorgente
+     * Bluetooth. Solo il proprietario del claim chiama questa funzione.
+     */
+    private void applyPhoneVolume() {
+        if (volumeApplied) return; // vocali consecutivi: niente oscillazioni
+        AudioManager audio = audioManager();
+        if (audio == null) return;
+        try {
+            int max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+            if (max <= 0) return;
+            int current = audio.getStreamVolume(AudioManager.STREAM_MUSIC);
+            int target = Math.max(current, (max * VOLUME_PERCENT + 99) / 100);
+            savedVolume = current;
+            volumeMax = max;
+            try {
+                wasMuted = audio.isStreamMute(AudioManager.STREAM_MUSIC);
+            } catch (Exception e) {
+                wasMuted = false;
+            }
+            manualVolumeAdopted = false;
+            volumeAppliedAt = SystemClock.elapsedRealtime();
+            // Salvataggio su disco PRIMA di toccare il volume: se l'app viene
+            // chiusa a meta' vocale, al prossimo avvio si ripristina.
+            prefs.edit().putInt(K_VOL_SAVED, savedVolume)
+                    .putInt(K_VOL_APPLIED, target)
+                    .putBoolean(K_VOL_MUTED, wasMuted).commit();
+            if (wasMuted) {
+                audio.adjustStreamVolume(AudioManager.STREAM_MUSIC,
+                        AudioManager.ADJUST_UNMUTE, 0);
+            }
+            audio.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0);
+            appliedVolume = audio.getStreamVolume(AudioManager.STREAM_MUSIC);
+            volumeApplied = true;
+            saveVolumeDiag("prima " + savedVolume + "/" + max
+                    + ", durante l'audio telefono " + appliedVolume + "/" + max
+                    + " (richiesto " + target + "/" + max + ")"
+                    + (appliedVolume < target
+                            ? ": l'autoradio ha tenuto un livello più basso "
+                                    + "di quello richiesto"
+                            : ""));
+            // Il firmware puo' riabbassare il volume appena la sorgente
+            // Bluetooth si apre: riapplico nei primi istanti (vedi guard).
+            handler.removeCallbacks(volumeGuardRunnable);
+            handler.postDelayed(volumeGuardRunnable, VOLUME_GUARD_MS);
+            handler.postDelayed(volumeGuardRunnable, VOLUME_SETTLE_MS);
+        } catch (Exception e) {
+            volumeApplied = false;
+            saveVolumeDiag("gestione volume non riuscita: " + describe(e));
+        }
+    }
+
+    /** Cambio volume a mano durante il vocale: lo adotto, non lo contrasto. */
+    private void checkManualVolume() {
+        if (!volumeApplied || manualVolumeAdopted) return;
+        if (SystemClock.elapsedRealtime() - volumeAppliedAt <= VOLUME_SETTLE_MS) return;
+        AudioManager audio = audioManager();
+        if (audio == null) return;
+        try {
+            int current = audio.getStreamVolume(AudioManager.STREAM_MUSIC);
+            if (current != appliedVolume) adoptManualVolume(current);
+        } catch (Exception ignored) {
+            // Lettura volume rifiutata dal firmware.
+        }
+    }
+
+    private void adoptManualVolume(int current) {
+        manualVolumeAdopted = true;
+        savedVolume = current;
+        appliedVolume = current;
+        prefs.edit().putInt(K_VOL_SAVED, current)
+                .putInt(K_VOL_APPLIED, current).commit();
+        saveVolumeDiag("volume cambiato a mano durante l'audio telefono: "
+                + "lasciato a " + current + "/" + volumeMax
+                + ", non viene contrastato né annullato");
+        notifyListener();
+    }
+
+    /** Ripristina esattamente il volume precedente (se non cambiato a mano). */
+    private void restorePhoneVolume(String reason) {
+        handler.removeCallbacks(volumeGuardRunnable);
+        if (!volumeApplied) return;
+        volumeApplied = false;
+        AudioManager audio = audioManager();
+        try {
+            if (audio != null && savedVolume >= 0) {
+                int current = audio.getStreamVolume(AudioManager.STREAM_MUSIC);
+                boolean settled = SystemClock.elapsedRealtime() - volumeAppliedAt
+                        > VOLUME_SETTLE_MS;
+                if (!manualVolumeAdopted && settled && current != appliedVolume) {
+                    saveVolumeDiag("volume lasciato a " + current + "/" + volumeMax
+                            + " (cambiato a mano durante l'audio telefono)");
+                } else {
+                    audio.setStreamVolume(AudioManager.STREAM_MUSIC, savedVolume, 0);
+                    if (wasMuted) {
+                        audio.adjustStreamVolume(AudioManager.STREAM_MUSIC,
+                                AudioManager.ADJUST_MUTE, 0);
+                    }
+                    int readback = audio.getStreamVolume(AudioManager.STREAM_MUSIC);
+                    saveVolumeDiag("volume ripristinato a " + readback + "/" + volumeMax
+                            + " (era " + savedVolume + "/" + volumeMax
+                            + " prima del vocale, durante " + appliedVolume + "/"
+                            + volumeMax + "; " + reason + ")");
+                }
+            }
+        } catch (Exception e) {
+            saveVolumeDiag("ripristino volume non riuscito: " + describe(e));
+        }
+        savedVolume = -1;
+        appliedVolume = -1;
+        manualVolumeAdopted = false;
+        wasMuted = false;
+        prefs.edit().remove(K_VOL_SAVED).remove(K_VOL_APPLIED)
+                .remove(K_VOL_MUTED).commit();
+    }
+
+    /** App chiusa/sospesa a meta' vocale: al riavvio il volume torna a posto. */
+    private void restorePendingVolumeOnInit() {
+        if (!prefs.contains(K_VOL_SAVED)) return;
+        int saved = prefs.getInt(K_VOL_SAVED, -1);
+        boolean muted = prefs.getBoolean(K_VOL_MUTED, false);
+        prefs.edit().remove(K_VOL_SAVED).remove(K_VOL_APPLIED)
+                .remove(K_VOL_MUTED).commit();
+        AudioManager audio = audioManager();
+        if (audio == null) return;
+        try {
+            int max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+            if (saved >= 0 && saved <= max) {
+                audio.setStreamVolume(AudioManager.STREAM_MUSIC, saved, 0);
+                if (muted) {
+                    audio.adjustStreamVolume(AudioManager.STREAM_MUSIC,
+                            AudioManager.ADJUST_MUTE, 0);
+                }
+                saveVolumeDiag("volume ripristinato all'avvio a " + saved + "/" + max
+                        + " (app chiusa durante un audio telefono)");
+            }
+        } catch (Exception ignored) {
+            // Ripristino rifiutato dal firmware: resta la diagnostica precedente.
+        }
+    }
+
+    private void saveVolumeDiag(String text) {
+        String time = new SimpleDateFormat("HH:mm:ss", Locale.ITALY).format(new Date());
+        volumeDiag = time + " — " + text;
+        prefs.edit().putString(K_VOLUME, volumeDiag).commit();
     }
 
     // ------------------------------------------------------------------ anti-conflitto
