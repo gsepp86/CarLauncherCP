@@ -101,6 +101,12 @@ essere letti mentre si guida.
   ultimo evento rilevato, sorgente trovata ed esito: se il firmware blocca
   rilevamento o cambio sorgente a un'app normale, la diagnostica lo dice invece
   di fingere un successo.
+- **Sincronizzazione con CarPlayer** — i due interruttori qui sopra (**Disattiva
+  chiamate** e **Audio telefono nelle casse**) sono condivisi con CarPlayer:
+  cambiandoli in una app cambiano anche nell'altra, se è installata e aggiornata;
+  con una sola app funzionano in locale come prima. Nelle impostazioni, sotto i
+  due interruttori, una riga dice se la sincronizzazione è attiva. Il permesso
+  «sopra le altre app» per l'overlay del vocale resta da concedere in ciascuna app.
 - **Radio FM** — apre l'app radio del tuo autoradio: viene cercata automaticamente fra i
   pacchetti più diffusi, altrimenti la scegli tu e la scelta viene ricordata.
 - **Musica BT** — apre la musica in streaming dal Bluetooth (app di sistema o quella che

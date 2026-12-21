@@ -93,6 +93,10 @@
     <string name="bt_overlay_active">Attivo</string>
     <string name="bt_overlay_status_active">Attivo: durante il vocale un overlay copre l\'app Bluetooth originale, con il titolo della traccia se disponibile e un tasto grande Torna.</string>
     <string name="bt_overlay_status_missing">Non concesso: durante il vocale si vede l\'app Bluetooth originale. Tocca Consenti overlay e attiva «sopra le altre app» per Car Launcher CP.</string>
+    <string name="bt_sync_synced">Sincronizzato con CarPlayer: cambiando questi interruttori qui cambiano anche là, e viceversa. Il permesso overlay resta da concedere in ciascuna app.</string>
+    <string name="bt_sync_absent">Sincronizzazione: CarPlayer non è installata, queste impostazioni valgono solo in CarLauncherCP.</string>
+    <string name="bt_sync_old">CarPlayer è installata ma è una versione senza sincronizzazione: aggiorna anche quella per allineare questi interruttori. Intanto valgono solo qui.</string>
+    <string name="bt_sync_checking">Sincronizzazione con CarPlayer: verifica in corso…</string>
     <string name="bt_overlay_settings_unavailable">Questo firmware non apre le impostazioni «sopra le altre app».</string>
     <string name="call_unknown">Chiamata</string>
     <string name="call_incoming">Chiamata in arrivo</string>

@@ -255,6 +255,7 @@ public class MainActivity extends Activity implements Speedometer.Listener, CanB
         if (callWatch != null) callWatch.start();
         CallWatch.launcherShown();
         if (btAudio != null) btAudio.onLauncherResumed(this);
+        SyncCP.reconcileAsync(this);
         askPhoneAccess();
         applyImmersive();
         resumed = true;

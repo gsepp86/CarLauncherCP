@@ -16,8 +16,8 @@ android {
         applicationId 'com.carlaunchercp'
         minSdk 24
         targetSdk 34
-        versionCode 29
-        versionName '1.24.0'
+        versionCode 30
+        versionName '1.25.0'
     }
 
     signingConfigs {

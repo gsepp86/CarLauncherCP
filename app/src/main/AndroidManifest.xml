@@ -82,6 +82,13 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+        <!-- Sincronizzazione impostazioni condivise con CarPlayer:
+             accetta solo chiamate dal package dell'app gemella. -->
+        <provider
+            android:name=".SyncProvider"
+            android:authorities="com.carlaunchercp.sync"
+            android:enabled="true"
+            android:exported="true" />
     </application>
 
 </manifest>

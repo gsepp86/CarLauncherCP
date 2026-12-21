@@ -944,7 +944,31 @@ public final class Vocali {
 
     private void savePreference(boolean enabled) {
         // Scrittura sincrona: l'autoradio puo' spegnersi in qualsiasi momento.
-        prefs.edit().putBoolean(K_HFP_OFF, enabled).commit();
+        // Solo cambiamenti veri dell'utente (verificati) si timbrano e si
+        // sincronizzano con CarPlayer: le riapplicazioni automatiche dello
+        // stesso valore non devono far vincere un valore vecchio.
+        if (enabled == preferenceEnabled()) {
+            prefs.edit().putBoolean(K_HFP_OFF, enabled).commit();
+        } else {
+            SyncCP.recordLocalChange(appContext, SyncCP.KEY_HFP, enabled);
+        }
+    }
+
+    /**
+     * Valore arrivato da CarPlayer (preferenza gia' salvata dalla
+     * sincronizzazione): se e' attivo applico lo scollegamento; se e'
+     * spento non riattivo niente da solo, come sempre: il vivavoce lo ha
+     * gia' riattivato l'app dove l'utente ha toccato l'interruttore.
+     */
+    public void applySynced(boolean enabled) {
+        if (enabled) {
+            if (!working && real != Real.HFP_OFF_A2DP_ON) {
+                applyDisconnect(null, false, 1);
+            }
+        } else {
+            prefs.edit().putBoolean(K_PENDING_RESTORE, false).commit();
+        }
+        notifyListener();
     }
 
     private void saveDiagnostic(String diagnostic) {

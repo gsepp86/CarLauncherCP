@@ -93,6 +93,10 @@
     <string name="bt_overlay_active">On</string>
     <string name="bt_overlay_status_active">On: during a voice message an overlay covers the original Bluetooth app, with the track title when available and a big Back button.</string>
     <string name="bt_overlay_status_missing">Not allowed: during a voice message the original Bluetooth app stays visible. Tap Allow overlay and turn on \"display over other apps\" for Car Launcher CP.</string>
+    <string name="bt_sync_synced">Synced with CarPlayer: changing these switches here changes them there too, and vice versa. The overlay permission still has to be granted in each app.</string>
+    <string name="bt_sync_absent">Sync: CarPlayer is not installed, these settings apply only in CarLauncherCP.</string>
+    <string name="bt_sync_old">CarPlayer is installed but is a version without sync: update it too to align these switches. Meanwhile they apply only here.</string>
+    <string name="bt_sync_checking">Sync with CarPlayer: checking…</string>
     <string name="bt_overlay_settings_unavailable">This firmware does not open the \"display over other apps\" settings.</string>
     <string name="call_unknown">Call</string>
     <string name="call_incoming">Incoming call</string>

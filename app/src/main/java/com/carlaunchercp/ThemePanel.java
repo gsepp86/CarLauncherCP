@@ -369,9 +369,26 @@ public final class ThemePanel {
             }
         };
         btAudio.setListener(refreshBtAudio::run);
+        // Sincronizzazione con CarPlayer: riga discreta sotto i due
+        // interruttori condivisi. Si aggiorna anche se il cambiamento
+        // arriva dall'altra app mentre le impostazioni sono aperte.
+        final TextView syncStatus = Ui.text(activity, SyncCP.statusText(activity),
+                13.5f, 0xFFB8C1D1, Ui.medium(activity));
+        LinearLayout.LayoutParams syncLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        syncLp.topMargin = Ui.dp(activity, 8);
+        root.addView(syncStatus, syncLp);
+        final Runnable refreshSync = () -> {
+            syncStatus.setText(SyncCP.statusText(activity));
+            refreshBt.run();
+            refreshBtAudio.run();
+        };
+        SyncCP.addListener(refreshSync);
+        SyncCP.reconcileAsync(activity, true);
         dialog.setOnDismissListener(d -> {
             vocali.setListener(null);
             btAudio.setListener(null);
+            SyncCP.removeListener(refreshSync);
         });
         refreshBtAudio.run();
 

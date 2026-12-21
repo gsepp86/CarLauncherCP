@@ -466,13 +466,35 @@ public final class BtAudio {
     /** L'utente ha cambiato l'interruttore nelle impostazioni. */
     public void setEnabled(Activity activity, boolean desired) {
         remember(activity);
-        prefs.edit().putBoolean(K_ENABLED, desired).commit();
+        if (desired != preferenceEnabled()) {
+            // Cambiamento vero dell'utente: timbra e sincronizza con
+            // CarPlayer (salva anche il valore).
+            SyncCP.recordLocalChange(appContext, SyncCP.KEY_AUDIO, desired);
+        } else {
+            prefs.edit().putBoolean(K_ENABLED, desired).commit();
+        }
+        applyEffects(activity, desired, true);
+        notifyListener();
+    }
+
+    /**
+     * Valore arrivato da CarPlayer (preferenza gia' salvata dalla
+     * sincronizzazione): stesso effetto immediato del tocco
+     * sull'interruttore, ma senza toast ne' richiesta permessi da
+     * background, e senza reinviare il valore alla gemella.
+     */
+    public void applySynced(boolean desired) {
+        applyEffects(null, desired, false);
+        notifyListener();
+    }
+
+    private void applyEffects(Activity activity, boolean desired, boolean fromUser) {
         if (desired) {
             start(activity);
             resolveTarget();
             handler.removeCallbacks(pollRunnable);
             handler.postDelayed(pollRunnable, 500L);
-            if (!hasBluetoothPermission() && activity != null) {
+            if (fromUser && !hasBluetoothPermission() && activity != null) {
                 try {
                     activity.requestPermissions(
                             new String[]{PERM_BLUETOOTH_CONNECT}, REQUEST_BLUETOOTH);
@@ -481,7 +503,7 @@ public final class BtAudio {
                             + describe(e));
                 }
             }
-            toast("Audio telefono nelle casse: attivo.");
+            if (fromUser) toast("Audio telefono nelle casse: attivo.");
         } else {
             handler.removeCallbacks(claimRunnable);
             handler.removeCallbacks(returnRunnable);
@@ -495,9 +517,8 @@ public final class BtAudio {
                 removeOverlay();
             }
             suppressUntilStop = false;
-            toast("Audio telefono nelle casse: spento.");
+            if (fromUser) toast("Audio telefono nelle casse: spento.");
         }
-        notifyListener();
     }
 
     /** L'app ospite inoltra qui onRequestPermissionsResult. True se era nostra. */

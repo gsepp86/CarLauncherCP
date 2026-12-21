@@ -22,6 +22,8 @@ public class LauncherApp extends Application implements Application.ActivityLife
         // "Audio telefono nelle casse": l'ascolto parte col processo, cosi'
         // funziona anche se il launcher non e' la schermata in primo piano.
         BtAudio.get(this).start(null);
+        // Allinea gli interruttori condivisi con CarPlayer.
+        SyncCP.reconcileAsync(this, true);
     }
 
     @Override
