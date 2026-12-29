@@ -6,6 +6,12 @@ colore selezionabile. Il tema predefinito è il rosso, ma l'accento dell'interfa
 si cambia al volo. Testi grandi, tutti in stampatello, e icone colorate, pensati per
 essere letti mentre si guida.
 
+#### Se vuoi sostenere il mio lavoro, premi il pulsante qui sotto per donare una somma a tua scelta. 
+#### Ti ringrazio se lo farai! 😉
+
+<a href="https://paypal.me/PeppeCP"><img src="https://img.shields.io/badge/Donate-PayPal-blue.svg?logo=paypal&style=for-the-badge" alt="Donate via PayPal" width="220"></a>
+
+
 ![Schermata principale](screenshots/launcher.png)
 
 ## Funzioni
@@ -247,7 +253,3 @@ app/src/main/java/com/carlaunchercp/
 app/src/main/res/values/    testi inglesi
 app/src/main/res/values-it/ testi italiani
 ```
-
-Se vuoi sostenere il mio lavoro, premi il pulsante qui sotto per donare una somma a tua scelta. Ti ringrazio se lo farai! 😉
-
-<a href="https://paypal.me/PeppeCP"><img src="https://img.shields.io/badge/Donate-PayPal-blue.svg?logo=paypal&style=for-the-badge" alt="Donate via PayPal" width="220"></a>
