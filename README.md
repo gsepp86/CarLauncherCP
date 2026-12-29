@@ -1,5 +1,7 @@
 # Car Launcher CP
 
+🇬🇧 [English version](README.en.md)
+
 Launcher per autoradio Android: un'unica schermata "da plancia" con velocità GPS,
 radio FM, due scorciatoie musicali, telefono, navigatore, app in evidenza e tema
 colore selezionabile. Il tema predefinito è il rosso, ma l'accento dell'interfaccia
