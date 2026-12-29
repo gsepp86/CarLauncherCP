@@ -247,3 +247,7 @@ app/src/main/java/com/carlaunchercp/
 app/src/main/res/values/    testi inglesi
 app/src/main/res/values-it/ testi italiani
 ```
+
+Donazioni facoltative:
+
+<a href="https://paypal.me/PeppeCP"><img src="https://img.shields.io/badge/Donate-PayPal-blue.svg?logo=paypal&style=for-the-badge" alt="Donate via PayPal" width="220"></a>
